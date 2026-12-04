@@ -1,0 +1,388 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>Parle! Französisch-Trainer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool, warm and calm, for a 12-year-old and an adult
+   IDEA a talking partner: the conversation itself, with one big "ear" that shows who is speaking
+   PICTURE large listening orb with live sound bars, colour by state (listening / thinking / speaking)
+   COLOUR white ground, bleu de France #1f3fd1 leads, warm red #e8413a accent, soft sky tint for panels
+   TYPE Lexend 800 for titles, Lexend 400 for text
+   LAYOUT phone: header + tabs, orb ~38% of screen, transcript below, input row pinned; laptop: orb left, transcript right */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1330);--ink:light-dark(#101536,#eef1ff);--mute:light-dark(#5a6188,#a8b0dc);--blue:light-dark(#1f3fd1,#6f86ff);--blue2:light-dark(#e9eeff,#1a2350);--red:light-dark(#e8413a,#ff6a5f);--amber:light-dark(#d98a00,#ffbf47);--line:light-dark(#d8ddf3,#2c3566);--card:light-dark(#f5f7ff,#141c42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));padding-block:14px 24px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;justify-content:space-between}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;color:var(--blue)}
+h2{font-size:22px;margin:0 0 8px;letter-spacing:-.01em}
+.profiles{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 15px Lexend,sans-serif;cursor:pointer;min-height:44px}
+.chip[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+nav{display:flex;gap:4px;margin:14px 0 12px;border-bottom:2px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:600 16px Lexend,sans-serif;color:var(--mute);cursor:pointer;min-height:44px}
+nav button[aria-selected=true]{color:var(--blue);border-bottom-color:var(--blue)}
+.talk{display:grid;gap:18px}
+@media(min-width:860px){.talk{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.stage{background:var(--blue2);border-radius:22px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.orb{width:min(46vw,220px);aspect-ratio:1;border-radius:50%;background:var(--blue);display:grid;place-items:center;position:relative;transition:background .4s}
+.orb::before{content:"";position:absolute;inset:-14px;border-radius:50%;border:3px solid var(--blue);opacity:.25}
+.orb[data-s=listen]::before{animation:ring 1.8s ease-out infinite}
+.orb[data-s=think]{background:var(--amber)}.orb[data-s=think]::before{border-color:var(--amber)}
+.orb[data-s=speak]{background:var(--red)}.orb[data-s=speak]::before{border-color:var(--red)}
+.orb[data-s=off]{background:color-mix(in srgb,var(--blue) 45%,var(--bg))}
+@keyframes ring{from{transform:scale(.9);opacity:.5}to{transform:scale(1.15);opacity:0}}
+.bars{display:flex;gap:7px;align-items:center;height:40%}
+.bars i{display:block;width:11px;border-radius:6px;background:#fff;height:22%;transition:height .12s}
+.orb[data-s=listen] .bars i{animation:wave 1.1s ease-in-out infinite}
+.orb[data-s=speak] .bars i{animation:wave .55s ease-in-out infinite}
+.orb[data-s=think] .bars i{animation:dot 1s ease-in-out infinite}
+.bars i:nth-child(2){animation-delay:.12s!important}.bars i:nth-child(3){animation-delay:.24s!important}.bars i:nth-child(4){animation-delay:.36s!important}.bars i:nth-child(5){animation-delay:.48s!important}
+@keyframes wave{0%,100%{height:22%}50%{height:95%}}
+@keyframes dot{0%,100%{height:22%;opacity:.5}50%{height:30%;opacity:1}}
+@media(prefers-reduced-motion:reduce){.orb::before,.bars i{animation:none!important}}
+.status{font-size:20px;font-weight:600}
+.live{min-height:1.5em;color:var(--mute);font-style:italic;max-width:32ch}
+.big{background:var(--blue);color:#fff;border:0;border-radius:16px;padding:14px 26px;font:700 18px Lexend,sans-serif;cursor:pointer;min-height:54px;min-width:220px}
+.big.stop{background:var(--red)}
+.big:disabled{opacity:.5}
+.btn{background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:9px 14px;font:600 15px Lexend,sans-serif;cursor:pointer;min-height:44px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.meta{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:14px;color:var(--mute)}
+.meta b{color:var(--ink);font-variant-numeric:tabular-nums}
+.chat{display:flex;flex-direction:column;gap:10px;max-height:min(62vh,620px);overflow-y:auto;padding:4px 2px}
+.msg{max-width:88%;padding:10px 14px;border-radius:16px;font-size:17px}
+.msg.ai{background:var(--card);border:1px solid var(--line);align-self:flex-start;border-top-left-radius:4px}
+.msg.me{background:var(--blue);color:#fff;align-self:flex-end;border-top-right-radius:4px}
+.msg .de{display:block;font-size:14px;color:var(--mute);margin-top:4px}
+.msg .fix{display:block;font-size:15px;margin-bottom:6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--amber) 18%,var(--bg))}
+.msg .fix b{color:var(--red)}
+.msg .good{display:block;font-size:14px;color:#1d8a4a;margin-bottom:4px;font-weight:600}
+.empty{color:var(--mute);padding:20px 4px}
+.typer{display:flex;gap:8px;margin-top:10px}
+input,select,textarea{font:16px Lexend,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+.typer input{flex:1}
+.note{font-size:14px;color:var(--mute)}
+.warn{background:color-mix(in srgb,var(--amber) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--amber) 50%,var(--bg));border-radius:12px;padding:10px 14px;font-size:15px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.drop{border:2px dashed var(--blue);border-radius:16px;padding:22px;text-align:center;cursor:pointer;display:block;background:var(--bg)}
+.drop input{display:none}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.vocab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center}
+.vocab .h{font-size:13px;color:var(--mute);font-weight:600}
+.vocab input{padding:7px 10px;min-height:40px;font-size:15px}
+.x{background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer;min-height:40px}
+.scrollv{max-height:55vh;overflow-y:auto;padding-right:4px}
+label.f{display:block;font-weight:600;margin:10px 0 4px}
+[hidden]{display:none!important}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Parle !</h1>
+  <div class="profiles" id="profiles"></div>
+</header>
+<nav role="tablist">
+  <button role="tab" id="t-talk" aria-selected="true">Sprechen</button>
+  <button role="tab" id="t-vocab" aria-selected="false">Vokabeln</button>
+  <button role="tab" id="t-set" aria-selected="false">Einstellungen</button>
+</nav>
+
+<section id="v-talk" class="talk">
+  <div class="stage">
+    <div class="orb" id="orb" data-s="off"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="status" id="status">Bereit, wenn du es bist</div>
+    <div class="live" id="live">Tippe einmal auf Start. Danach einfach sprechen, ganz ohne Taste.</div>
+    <button class="big" id="go">Gespräch starten</button>
+    <div class="meta"><span>Wörter geübt <b id="m-used">0</b> / <b id="m-total">0</b></span><span>Runden <b id="m-turns">0</b></span><span>Fehler verbessert <b id="m-fix">0</b></span></div>
+    <div class="warn" id="micwarn" hidden></div>
+  </div>
+  <div>
+    <div class="chat" id="chat"><div class="empty" id="chatempty">Hier erscheint euer Gespräch. Camille fängt an und stellt dir Fragen mit deinen Vokabeln. Wenn du einen Fehler machst, zeigt sie dir freundlich, wie es richtig heißt.</div></div>
+    <form class="typer" id="typer"><input id="typed" placeholder="Oder hier auf Französisch tippen …" autocomplete="off"><button class="btn pri">Senden</button></form>
+    <div class="row" style="margin-top:8px"><label class="note"><input type="checkbox" id="showde" style="width:auto;min-height:0"> Deutsche Übersetzung zeigen</label></div>
+  </div>
+</section>
+
+<section id="v-vocab" hidden>
+  <div class="panel">
+    <h2>Vokabelseite fotografieren</h2>
+    <label class="drop"><input type="file" id="photos" accept="image/*" multiple><b>Fotos auswählen oder aufnehmen</b><br><span class="note">Mehrere Seiten gehen auf einmal. Die Wörter werden automatisch erkannt.</span></label>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri" id="extract" disabled>Wörter erkennen</button><span class="note" id="exstatus"></span></div>
+  </div>
+  <div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 id="vtitle">Vokabeln</h2><div class="row"><button class="btn" id="addw">+ Wort</button><button class="btn" id="clearw">Alle löschen</button></div></div>
+    <p class="note" style="margin-top:0">Du kannst jedes Wort direkt ändern. Camille benutzt nur diese Wörter (plus kleine Wörter wie le, et, est).</p>
+    <div class="scrollv"><div class="vocab" id="vlist"></div></div>
+    <details style="margin-top:12px"><summary class="note">Liste als Text einfügen</summary><textarea id="paste" rows="5" placeholder="la maison = das Haus&#10;le chien = der Hund"></textarea><button class="btn" id="pastego" style="margin-top:6px">Übernehmen</button></details>
+  </div>
+</section>
+
+<section id="v-set" hidden>
+  <div class="panel">
+    <h2>Profil</h2>
+    <label class="f" for="pname">Name</label><input id="pname">
+    <label class="f" for="plevel">Niveau</label>
+    <select id="plevel"><option value="a">Anfänger (Klasse 6–7)</option><option value="w">Wiedereinsteiger (ein paar Jahre Schulfranzösisch)</option></select>
+    <label class="f" for="prate">Sprechtempo von Camille</label>
+    <select id="prate"><option value="0.75">langsam</option><option value="0.9">mittel</option><option value="1">normal</option></select>
+    <label class="f" for="ppause">Wie lange warten, bis du fertig bist?</label>
+    <select id="ppause"><option value="1300">kurz (1,3 s)</option><option value="2000">mittel (2 s)</option><option value="3000">lang (3 s)</option></select>
+    <div class="row" style="margin-top:12px"><button class="btn" id="newp">Neues Profil</button><button class="btn" id="delp">Profil löschen</button></div>
+  </div>
+  <div class="panel" id="keypanel" hidden>
+    <h2>Claude API-Schlüssel</h2>
+    <p class="note">Nur nötig, wenn du die App außerhalb von claude.ai öffnest. Der Schlüssel bleibt in diesem Browser gespeichert.</p>
+    <input id="apikey" type="password" placeholder="sk-ant-…">
+  </div>
+  <p class="note" id="engineinfo"></p>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const DEFAULTS=[{id:'kolja',name:'Kolja',level:'w',rate:'0.9',pause:'2000',words:[]},{id:'sohn',name:'Sohn',level:'a',rate:'0.75',pause:'2000',words:[]}];
+let profiles=[],cur=null,db=null,sample=null,dict=null,inClaude=!!window.claude;
+const S={state:'off',turns:[],buf:'',partial:'',timer:0,muteUntil:0,used:new Set(),nturn:0,nfix:0,ctl:null};
+
+/* ---------- storage ---------- */
+async function loadProfiles(){
+  if(db){try{const snap=await db.collection('profiles').get();profiles=snap.docs.map(d=>({id:d.id,...d.data()}));}catch(e){profiles=[]}}
+  else profiles=LS.get('parle.profiles',[]);
+  if(!profiles.length)profiles=DEFAULTS.map(p=>({...p,words:[]}));
+  profiles.sort((a,b)=>a.name.localeCompare(b.name));
+  cur=profiles.find(p=>p.id===LS.get('parle.cur'))||profiles[0];
+}
+let saveT=0;
+function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
+  if(db){try{const {id,...rest}=cur;await db.doc('profiles/'+id).set(rest)}catch(e){$('exstatus').textContent='Speichern fehlgeschlagen: '+(e.code||e.message)}}
+  else LS.set('parle.profiles',profiles);
+},500)}
+
+/* ---------- Claude ---------- */
+function parseJSON(t){try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)try{return JSON.parse(m[1])}catch(e){}
+  const a=Math.min(...['{','['].map(c=>{const i=t.indexOf(c);return i<0?1e9:i})),b=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));if(a<b)return JSON.parse(t.slice(a,b+1));throw new Error('Antwort nicht lesbar')}
+async function askClaude(system,turns,{images=[],vision=false,signal}={}){
+  if(sample){
+    const input=[{role:'user',content:system},...turns];
+    if(input[1]&&input[1].role==='user'){input[0]={role:'user',content:system+'\n\n'+input[1].content};input.splice(1,1)}
+    return sample.json(input,{images:images.length?images:undefined,modelTier:vision?'default':'quick',cache:false,signal});
+  }
+  const key=LS.get('parle.key','');if(!key)throw new Error('Bitte unter Einstellungen einen Claude API-Schlüssel eintragen.');
+  const msgs=turns.map((t,i)=>({role:t.role,content:t.content}));
+  if(images.length){const last=msgs[msgs.length-1];last.content=[...await Promise.all(images.map(async b=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(b)}}))),{type:'text',text:last.content}]}
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:vision?'claude-sonnet-5-5':'claude-haiku-5-5',max_tokens:vision?8000:600,system,messages:msgs})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('Fehler '+r.status));
+  return parseJSON(j.content.map(c=>c.text||'').join(''));
+}
+const b64=b=>new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.readAsDataURL(b)});
+function errText(e){const c=e&&e.code;return c==='not_granted'?'Claude wurde für diese Seite nicht erlaubt.':c==='rate_limited'?'Kurz zu viele Anfragen. Gleich nochmal.':(e&&e.message)||'Unbekannter Fehler'}
+
+/* ---------- conversation prompt ---------- */
+function rules(){
+  const w=cur.words.map(x=>x.fr+(x.de?' ('+x.de+')':'')).join('; ');
+  const lvl=cur.level==='a'
+    ?'Beginner, German school class 6-7, first or second year of French. Present tense only, very short sentences (max 10 words), very slow progression.'
+    :'Adult who had 3 years of school French long ago and is rusty. Present tense, passé composé and futur proche are fine; sentences up to 18 words. If the vocabulary list is short you may also use common A2 everyday words.';
+  return `You are "Camille", a warm, encouraging French conversation partner in a speaking-practice app. The learner is ${cur.name}, a native German speaker.
+LEVEL: ${lvl}
+KNOWN VOCABULARY: ${w||'(no list yet: use only the most basic A1 words: greetings, je m\'appelle, j\'aime, family, colours, numbers, animals, food, school, days)'}
+RULES:
+- Use ONLY the known vocabulary plus basic function words (articles, pronouns, être/avoir/aller/faire, prepositions, conjunctions, numbers, oui/non, question words).
+- YOU choose the topics: pick an everyday situation the vocabulary supports (school, family, hobbies, food, animals, weekend...). Change topic every 4-5 exchanges.
+- Keep every reply to at most 2 short sentences and ALWAYS end with one easy question the learner can answer with their vocabulary. Make them talk more than you.
+- The learner's text comes from speech recognition: ignore missing accents, punctuation and errors that sound the same.
+- If the learner made a real mistake, give the corrected sentence in "fix" and a short friendly German tip in "tipp" (max 12 words). Only one correction per turn. Otherwise leave both empty.
+- If the learner answered in German, was silent or seems stuck, help: give a short French model answer they can repeat (put it in "fix", tipp: "Sag mal: ...").
+- Praise briefly and varied ("Super !", "Très bien !", "Bravo !"), but not every turn.
+Reply with ONLY JSON: {"fix":"","tipp":"","say":"your French reply","de":"German translation of say"}`;
+}
+
+/* ---------- UI ---------- */
+function renderProfiles(){
+  const box=$('profiles');box.textContent='';
+  profiles.forEach(p=>{const b=document.createElement('button');b.className='chip';b.textContent=p.name;b.setAttribute('aria-pressed',p===cur);b.onclick=()=>{if(S.state!=='off')stopTalk();cur=p;LS.set('parle.cur',p.id);resetChat();renderAll()};box.append(b)});
+}
+function renderAll(){renderProfiles();renderVocab();renderSettings();updMeta()}
+function tab(name){['talk','vocab','set'].forEach(n=>{$('v-'+n).hidden=n!==name;$('t-'+n).setAttribute('aria-selected',n===name)})}
+['talk','vocab','set'].forEach(n=>$('t-'+n).onclick=()=>tab(n));
+function setState(s,label){S.state=s;$('orb').dataset.s=s;$('status').textContent=label||{off:'Pause',listen:'Ich höre zu …',think:'Camille überlegt …',speak:'Camille spricht …'}[s];
+  const g=$('go');g.textContent=s==='off'?'Gespräch starten':'Gespräch beenden';g.classList.toggle('stop',s!=='off')}
+function updMeta(){$('m-used').textContent=S.used.size;$('m-total').textContent=cur.words.length;$('m-turns').textContent=S.nturn;$('m-fix').textContent=S.nfix}
+function addMsg(kind,o){
+  $('chatempty').hidden=true;const d=document.createElement('div');d.className='msg '+kind;
+  if(kind==='me')d.textContent=o;
+  else{
+    if(o.fix){const f=document.createElement('span');f.className='fix';const b=document.createElement('b');b.textContent='Besser: ';f.append(b,o.fix);if(o.tipp){f.append(document.createElement('br'),o.tipp)}d.append(f)}
+    d.append(o.say||'');const de=document.createElement('span');de.className='de';de.textContent=o.de||'';de.hidden=!$('showde').checked;d.append(de);
+  }
+  $('chat').append(d);$('chat').scrollTop=1e9;
+}
+$('showde').checked=LS.get('parle.showde',true);
+$('showde').onchange=e=>{LS.set('parle.showde',e.target.checked);document.querySelectorAll('.msg .de').forEach(x=>x.hidden=!e.target.checked)};
+function resetChat(){S.turns=[];S.used=new Set();S.nturn=0;S.nfix=0;$('chat').querySelectorAll('.msg').forEach(m=>m.remove());$('chatempty').hidden=false;updMeta()}
+function markUsed(text){const t=' '+text.toLowerCase().replace(/[^a-zàâçéèêëîïôûùüÿœ' ]/g,' ')+' ';
+  cur.words.forEach(w=>{const core=w.fr.toLowerCase().replace(/^(le|la|les|l'|un|une|des)\s*/,'').trim();if(core.length>1&&t.includes(core))S.used.add(w.fr)})}
+
+/* ---------- speech out ---------- */
+let frVoice=null;
+function pickVoice(){const v=speechSynthesis.getVoices();frVoice=v.find(x=>/^fr[-_]FR/i.test(x.lang)&&/google|natural|online|amélie|thomas/i.test(x.name))||v.find(x=>/^fr[-_]FR/i.test(x.lang))||v.find(x=>/^fr/i.test(x.lang))||null}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function speak(text){return new Promise(res=>{
+  if(!('speechSynthesis' in window)||!text){res();return}
+  speechSynthesis.cancel();const parts=text.match(/[^.!?]+[.!?]*/g)||[text];let i=0;
+  const next=()=>{if(i>=parts.length||S.state==='off'){res();return}const u=new SpeechSynthesisUtterance(parts[i++].trim());u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;u.onend=next;u.onerror=next;speechSynthesis.speak(u)};
+  next();setTimeout(()=>{speechSynthesis.cancel();res()},60000);
+})}
+
+/* ---------- speech in ---------- */
+let rec=null,recWanted=false;
+function heard(final,partial){
+  if(S.state!=='listen'||Date.now()<S.muteUntil)return;
+  if(final&&isEcho(final))final='';if(partial&&isEcho(partial))partial='';
+  if(final)S.buf+=final;S.partial=partial||'';
+  $('live').textContent=(S.buf+' '+S.partial).trim()||'…';
+  clearTimeout(S.timer);
+  if((S.buf+S.partial).trim())S.timer=setTimeout(()=>{const t=(S.buf+' '+S.partial).trim();S.buf='';S.partial='';if(t)userSaid(t)},+cur.pause||2000);
+}
+let lastSay='';
+function isEcho(t){const w=t.toLowerCase().match(/[a-zà-ÿœ']+/g)||[];if(w.length<3)return false;const a=new Set(lastSay.toLowerCase().match(/[a-zà-ÿœ']+/g)||[]);return w.filter(x=>a.has(x)).length/w.length>.75}
+function webRec(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
+  const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=true;
+  r.onstart=()=>{if(S.priming){S.priming=false;S.primed=true;if(S.state!=='listen'){try{r.abort()}catch(e){}}}};
+  r.onresult=e=>{let all='';for(let i=0;i<e.results.length;i++)all+=e.results[i][0].transcript+' ';heard('',all.trim())};
+  r.onend=()=>{if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted&&S.state==='listen')setTimeout(()=>{if(recWanted&&S.state==='listen')try{r.start()}catch(e){}},150)};
+  r.onerror=e=>{
+    if(e.error==='not-allowed'&&S.primed&&S.state==='listen'){recWanted=false;clearTimeout(S.timer);setState('off','Du bist dran');$('live').textContent='Tippe auf „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';return}
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){recWanted=false;micWarn(e.error==='service-not-allowed'?'Die Spracherkennung ist aus. iPhone: Einstellungen > Allgemein > Tastatur > „Diktierfunktion“ einschalten, dann neu laden.':'Das Mikrofon wurde blockiert. Erlaube es (iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon) und lade neu.');stopTalk()}};
+  return r;
+}
+function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STANDALONE);if(i<0)w.textContent=t;else{const l=document.createElement('a');l.href=STANDALONE;l.textContent=STANDALONE;l.target='_blank';w.append(t.slice(0,i),l,t.slice(i+STANDALONE.length))}w.hidden=!t}
+function listen(){
+  S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
+  S.muteUntil=Date.now()+1200;
+  if(rec&&!dict){recWanted=true;try{rec.start()}catch(e){}}
+}
+function pauseEars(){clearTimeout(S.timer);if(rec&&!dict){recWanted=false;try{rec.abort()}catch(e){}}}
+
+/* ---------- turn loop ---------- */
+async function aiTurn(){
+  pauseEars();setState('think');$('live').textContent='';
+  S.ctl=new AbortController();
+  let o;
+  try{o=await askClaude(rules(),S.turns.length?S.turns:[{role:'user',content:'(Start: greet the learner by name and open the first topic.)'}],{signal:S.ctl.signal})}
+  catch(e){if(S.state==='off')return;setState('off','Hoppla');$('live').textContent=errText(e);return}
+  if(S.state==='off')return;
+  o={fix:String(o.fix||''),tipp:String(o.tipp||''),say:String(o.say||''),de:String(o.de||'')};
+  if(!S.turns.length)S.turns.push({role:'user',content:'(Start)'});
+  S.turns.push({role:'assistant',content:JSON.stringify(o)});
+  if(S.turns.length>24)S.turns.splice(1,2);
+  if(o.fix)S.nfix++;
+  addMsg('ai',o);markUsed(o.say);updMeta();
+  setState('speak');lastSay=(o.fix||'')+' '+o.say;
+  await speak((o.fix?'On dit : '+o.fix+'. ':'')+o.say);
+  if(S.state==='off')return;
+  if(S.hands)listen();else{setState('off','Du bist dran');$('live').textContent='Schreib deine Antwort unten.'}
+}
+function userSaid(t){
+  addMsg('me',t);markUsed(t);S.nturn++;updMeta();
+  S.turns.push({role:'user',content:t});
+  aiTurn();
+}
+const earsOn=()=>!!(dict||rec);
+function startTalk(){
+  micWarn('');
+  if(dict){
+    const p=dict.start(dictLang?{language:'fr'}:undefined);
+    p.catch(e=>{if(e.code==='unavailable'){micWarn('Französische Spracherkennung ist hier nicht verfügbar. Tippe nochmal auf Start, dann wird die automatische Sprache versucht.');dictLang=false}else if(e.code==='not_granted')micWarn('Mikrofon für diese Seite nicht erlaubt. Du kannst unten tippen.');else if(e.code!=='stopped')micWarn('Mikrofon: '+e.message);stopTalk()});
+  }
+  if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
+  if(rec&&!S.primed){S.priming=true;recWanted=false;try{rec.start()}catch(e){S.priming=false}}
+  if(!sample&&!LS.get('parle.key','')){micWarn('Bitte zuerst unter „Einstellungen“ deinen Claude API-Schlüssel eintragen.');tab('set');return}
+  S.hands=earsOn();
+  if(!earsOn())micWarn(inClaude?'Sprechen geht hier nicht (z. B. auf dem iPhone). Öffne dafür die eigene Webseite: '+STANDALONE+' . Tippen unten klappt überall.':'Sprechen geht in diesem Browser nicht. Nimm Safari auf dem iPhone, oder Chrome/Edge. Tippen unten klappt überall.');
+  if(S.turns.length&&S.turns[S.turns.length-1].role==='user')aiTurn();
+  else if(S.turns.length)listen();
+  else aiTurn();
+}
+let dictLang=true;const STANDALONE='https://kolja-code.github.io/parle-franzoesisch/';
+function stopTalk(){S.hands=false;S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
+$('go').onclick=()=>{if(S.state==='off')startTalk();else stopTalk()};
+$('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
+
+/* ---------- vocab ---------- */
+function renderVocab(){
+  $('vtitle').textContent='Vokabeln von '+cur.name+' ('+cur.words.length+')';
+  const L=$('vlist');L.textContent='';
+  const h1=document.createElement('div');h1.className='h';h1.textContent='Französisch';const h2=document.createElement('div');h2.className='h';h2.textContent='Deutsch';L.append(h1,h2,document.createElement('div'));
+  cur.words.forEach((w,i)=>{
+    const a=document.createElement('input');a.value=w.fr;a.oninput=()=>{w.fr=a.value;save()};
+    const b=document.createElement('input');b.value=w.de||'';b.oninput=()=>{w.de=b.value;save()};
+    const x=document.createElement('button');x.className='x';x.textContent='×';x.title='Löschen';x.onclick=()=>{cur.words.splice(i,1);save();renderVocab();updMeta()};
+    L.append(a,b,x)});
+  if(!cur.words.length){const e=document.createElement('p');e.className='note';e.style.gridColumn='1/-1';e.textContent='Noch keine Wörter. Fotografiere eine Vokabelseite oder füge Wörter hinzu.';L.append(e)}
+}
+function addWords(list){let n=0;const have=new Set(cur.words.map(w=>w.fr.trim().toLowerCase()));
+  list.forEach(w=>{const fr=String(w.fr||'').trim(),de=String(w.de||'').trim();if(fr&&!have.has(fr.toLowerCase())){cur.words.push({fr,de});have.add(fr.toLowerCase());n++}});
+  save();renderVocab();updMeta();return n}
+$('addw').onclick=()=>{cur.words.unshift({fr:'',de:''});renderVocab();$('vlist').querySelectorAll('input')[0].focus()};
+let clearArm=0;$('clearw').onclick=()=>{if(Date.now()-clearArm<3000){cur.words=[];save();renderVocab();updMeta();$('clearw').textContent='Alle löschen'}else{clearArm=Date.now();$('clearw').textContent='Wirklich? Nochmal tippen'}};
+$('pastego').onclick=()=>{const n=addWords($('paste').value.split('\n').map(l=>{const [fr,de]=l.split(/\s*(?:=|–|-|\t|;|:)\s*/);return{fr,de}}));$('paste').value='';$('exstatus').textContent=n+' Wörter übernommen.'};
+let files=[];
+$('photos').onchange=e=>{files=[...e.target.files];const T=$('thumbs');T.textContent='';files.forEach(f=>{const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='';T.append(i)});$('extract').disabled=!files.length};
+function shrink(f){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const s=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(new Error('Bild nicht lesbar')),'image/jpeg',.85)};img.onerror=()=>rej(new Error('Bild nicht lesbar'));img.src=URL.createObjectURL(f)})}
+$('extract').onclick=async()=>{
+  const st=$('exstatus');$('extract').disabled=true;
+  try{
+    let per=5;if(sample){const lim=await sample.limits().catch(()=>null);if(!lim||!lim.images)throw new Error('Bilder an Claude schicken ist hier nicht möglich.');per=Math.max(1,Math.min(5,lim.images.maxCount||5))}
+    let total=0;
+    for(let i=0;i<files.length;i+=per){
+      st.textContent='Lese Seite '+(i+1)+' von '+files.length+' … (kann bis zu einer Minute dauern)';
+      const blobs=await Promise.all(files.slice(i,i+per).map(shrink));
+      const out=await askClaude('You extract vocabulary from photos of French textbook vocabulary pages used in German schools.',[{role:'user',content:'Extract EVERY French vocabulary entry with its German translation from these photos. Keep articles (le/la/l\'/les/un/une) with nouns, keep the feminine form if shown (e.g. "petit, petite"). Skip example sentences, page numbers, headings and grammar boxes. Reply with ONLY a JSON array like [{"fr":"la maison","de":"das Haus"}].'}],{images:blobs,vision:true});
+      if(!Array.isArray(out))throw new Error('Keine Wortliste erkannt');
+      total+=addWords(out);
+    }
+    st.textContent=total+' neue Wörter hinzugefügt. Bitte kurz drüberschauen.';files=[];$('thumbs').textContent='';$('photos').value='';
+  }catch(e){st.textContent='Das hat nicht geklappt: '+errText(e)}
+  $('extract').disabled=!files.length;
+};
+
+/* ---------- settings ---------- */
+function renderSettings(){$('pname').value=cur.name;$('plevel').value=cur.level;$('prate').value=cur.rate||'0.9';$('ppause').value=cur.pause||'2000'}
+$('pname').oninput=e=>{cur.name=e.target.value||'?';save();renderProfiles();renderVocab()};
+$('plevel').onchange=e=>{cur.level=e.target.value;save()};
+$('prate').onchange=e=>{cur.rate=e.target.value;save()};
+$('ppause').onchange=e=>{cur.pause=e.target.value;save()};
+$('newp').onclick=()=>{const p={id:uid(),name:'Neues Profil',level:'a',rate:'0.9',pause:'2000',words:[]};profiles.push(p);cur=p;LS.set('parle.cur',p.id);save();resetChat();renderAll();$('pname').focus()};
+let delArm=0;$('delp').onclick=async()=>{if(profiles.length<2)return;if(Date.now()-delArm>3000){delArm=Date.now();$('delp').textContent='Wirklich löschen? Nochmal tippen';return}
+  $('delp').textContent='Profil löschen';const gone=cur;profiles=profiles.filter(p=>p!==gone);cur=profiles[0];
+  if(db){try{await db.doc('profiles/'+gone.id).delete()}catch(e){}}else LS.set('parle.profiles',profiles);resetChat();renderAll()};
+$('apikey').value=LS.get('parle.key','');$('apikey').oninput=e=>LS.set('parle.key',e.target.value.trim());
+
+/* ---------- boot ---------- */
+async function boot(){
+  if(inClaude){
+    [db,sample,dict]=await Promise.all(['db','sample','dictation'].map(n=>window.claude.use(n).catch(()=>null)));
+    if(dict){dict.onPartial(({text})=>heard('',text));dict.onFinal(({text})=>heard(text,''));dict.onState(({state,reason})=>{if(state==='idle'&&reason&&reason!=='stopped'&&S.state!=='off'){if(reason==='hidden')micWarn('Die Seite war im Hintergrund. Tippe auf Start, um weiterzumachen.');stopTalk()}})}
+  }
+  if(!dict){rec=inClaude?null:webRec()}
+  if(!sample){$('keypanel').hidden=false}
+  $('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db?'in der App (geräteübergreifend)':'nur dieser Browser');
+  await loadProfiles();renderAll();
+}
+cur=DEFAULTS[0];profiles=DEFAULTS;renderAll();
+boot();
+}
+</script>
+</body></html>
