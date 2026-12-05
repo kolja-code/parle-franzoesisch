@@ -145,7 +145,10 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <input id="apikey" type="password" placeholder="sk-ant-…">
   </div>
   <p class="note" id="engineinfo"></p>
-  <p class="note">App-Version: 5. Dez., Nr. 5</p>
+  <div class="panel"><h2>Mikrofon</h2>
+    <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
+    <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
+  <p class="note">App-Version: 5. Dez., Nr. 6</p>
 </section>
 </div>
 
@@ -267,32 +270,44 @@ function heard(final,partial){
 }
 let lastSay='';
 function isEcho(t){const w=t.toLowerCase().match(/[a-zà-ÿœ']+/g)||[];if(w.length<3)return false;const a=new Set(lastSay.toLowerCase().match(/[a-zà-ÿœ']+/g)||[]);return w.filter(x=>a.has(x)).length/w.length>.75}
+const T0=Date.now();const LOG=[];
+function dbg(m){LOG.push(((Date.now()-T0)/1000).toFixed(1)+'s '+m);if(LOG.length>60)LOG.shift();const d=$('dbg');if(d)d.textContent=LOG.join('\n')}
+const RCls=window.SpeechRecognition||window.webkitSpeechRecognition;
 function webRec(){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
-  const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=true;
-  r.onstart=()=>{S.recOn=true;S.primed=true;S.baseText='';S.full='';if(S.needTap)tapDone()};
-  r.onresult=e=>{let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript+' ';full=full.replace(/\s+/g,' ').trim();S.full=full;
-    if(S.state!=='listen'||Date.now()<S.muteUntil){S.baseText=full;return}
-    const b=S.baseText||'';let k=0;while(k<b.length&&k<full.length&&b[k]===full[k])k++;
-    heard('',full.slice(k).trim())};
-  r.onend=()=>{S.recOn=false;S.full='';S.baseText='';if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted){setTimeout(()=>{if(recWanted&&!S.recOn)try{r.start()}catch(e){}},150);setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')askTap()},1800)}};
-  r.onerror=e=>{
+  if(!RCls)return null;
+  const r=new RCls();r.lang='fr-FR';r.continuous=true;r.interimResults=true;
+  r.onstart=()=>{if(r!==rec)return;S.recOn=true;S.primed=true;dbg('Mikro an');if(S.needTap)tapDone()};
+  r.onaudiostart=()=>{if(r===rec)dbg('Ton kommt an')};
+  r.onspeechstart=()=>{if(r===rec)dbg('Sprache erkannt')};
+  r.onresult=e=>{if(r!==rec)return;let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript+' ';full=full.replace(/\s+/g,' ').trim();
+    dbg('Text('+e.results.length+'): '+full.slice(-40));
+    if(S.state!=='listen'||Date.now()<S.muteUntil)return;heard('',full)};
+  r.onend=()=>{if(r!==rec)return;S.recOn=false;dbg('Mikro aus');if(S.partial){S.buf+=' '+S.partial;S.partial=''}
+    if(recWanted&&S.state==='listen'){setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')freshStart('Neustart')},120);
+      clearTimeout(S.wd);S.wd=setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')askTap()},2000)}};
+  r.onerror=e=>{if(r!==rec)return;dbg('Fehler: '+e.error);
+    if(e.error==='no-speech'||e.error==='aborted')return;
     if(e.error==='not-allowed'&&S.primed){if(S.state==='listen')askTap();return}
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){recWanted=false;micWarn(e.error==='service-not-allowed'?'Die Spracherkennung ist aus. iPhone: Einstellungen > Allgemein > Tastatur > „Diktierfunktion“ einschalten, dann neu laden.':'Das Mikrofon wurde blockiert. Erlaube es (iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon) und lade neu.');stopTalk()}};
   return r;
 }
+/* a fresh recognizer per listening phase: iPhone Safari often refuses to restart an old one */
+function freshStart(why){const old=rec;rec=webRec();if(old){try{old.abort()}catch(e){}}try{rec.start();dbg('Start ('+why+')')}catch(e){dbg('Start fehlgeschlagen: '+e.message)}}
+function killRec(){recWanted=false;S.recOn=false;if(rec){const r=rec;rec=webRec();try{r.abort()}catch(e){}}}
 function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STANDALONE);if(i<0)w.textContent=t;else{const l=document.createElement('a');l.href=STANDALONE;l.textContent=STANDALONE;l.target='_blank';w.append(t.slice(0,i),l,t.slice(i+STANDALONE.length))}w.hidden=!t}
 function listen(){
   S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
-  S.muteUntil=Date.now()+1200;S.baseText=S.full||'';
-  if(rec&&!dict){recWanted=true;if(!S.recOn){try{rec.start()}catch(e){}}
-    clearTimeout(S.wd);S.wd=setTimeout(()=>{if(S.state==='listen'&&!S.recOn)askTap()},2000)}
+  S.muteUntil=Date.now()+500;
+  if(rec&&!dict){recWanted=true;
+    if(LS.get('parle.tapmode',false)){askTap();return}
+    freshStart('dein Zug');
+    clearTimeout(S.wd);S.wd=setTimeout(()=>{if(S.state==='listen'&&!S.recOn)askTap()},2500)}
 }
-/* iPhone-Safari: mic may only restart from a tap. Then one tap per turn. */
-function askTap(){S.needTap=true;$('status').textContent='Du bist dran';$('live').textContent='Tippe auf den Kreis oder „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';$('go').classList.remove('stop')}
+/* fallback: one tap per turn */
+function askTap(){S.needTap=true;dbg('Warte auf Tippen');$('status').textContent='Du bist dran';$('live').textContent='Tippe auf den Kreis oder „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';$('go').classList.remove('stop')}
 function tapDone(){S.needTap=false;$('go').textContent='Gespräch beenden';$('go').classList.add('stop');$('status').textContent='Ich höre zu …';$('live').textContent='Sprich einfach los.'}
-function tapStart(){recWanted=true;S.muteUntil=Date.now()+300;try{rec.start()}catch(e){}if(S.recOn)tapDone()}
-function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false}
+function tapStart(){recWanted=true;S.muteUntil=Date.now()+200;freshStart('Tippen')}
+function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false;if(rec&&!dict)killRec()}
 
 /* ---------- turn loop ---------- */
 async function aiTurn(){
@@ -328,14 +343,14 @@ function startTalk(){
   if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
   if(!sample&&!LS.get('parle.key','')){micWarn('Bitte zuerst unter „Einstellungen“ deinen Claude API-Schlüssel eintragen.');tab('set');return}
   S.hands=earsOn();
-  if(rec&&!dict){recWanted=true;if(!S.recOn)try{rec.start()}catch(e){}}
+  if(rec&&!dict){freshStart('Erlaubnis');}
   if(!earsOn())micWarn(inClaude?'Sprechen geht hier nicht (z. B. auf dem iPhone). Öffne dafür die eigene Webseite: '+STANDALONE+' . Tippen unten klappt überall.':'Sprechen geht in diesem Browser nicht. Nimm Safari auf dem iPhone, oder Chrome/Edge. Tippen unten klappt überall.');
   if(S.turns.length&&S.turns[S.turns.length-1].role==='user')aiTurn();
   else if(S.turns.length)listen();
   else aiTurn();
 }
 let dictLang=true;const STANDALONE='https://kolja-code.github.io/parle-franzoesisch/';
-function stopTalk(){S.hands=false;S.needTap=false;recWanted=false;clearTimeout(S.wd);if(rec)try{rec.abort()}catch(e){}S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
+function stopTalk(){S.hands=false;S.needTap=false;clearTimeout(S.wd);if(rec)killRec();S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
 $('go').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart();else if(S.state==='off')startTalk();else stopTalk()};
 $('orb').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart()};
 $('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
@@ -390,6 +405,7 @@ let delArm=0;$('delp').onclick=async()=>{if(profiles.length<2)return;if(Date.now
   if(db){try{await db.doc('profiles/'+gone.id).delete()}catch(e){}}else LS.set('parle.profiles',profiles);resetChat();renderAll()};
 $('pvoice').onchange=e=>{LS.set('parle.voice',e.target.value);pickVoice()};
 $('vtest').onclick=()=>{const u=new SpeechSynthesisUtterance('Bonjour ! Je m\'appelle Camille. On parle un peu français ?');u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.cancel();speechSynthesis.speak(u)};
+$('tapmode').checked=LS.get('parle.tapmode',false);$('tapmode').onchange=e=>LS.set('parle.tapmode',e.target.checked);
 $('apikey').value=LS.get('parle.key','');$('apikey').oninput=e=>LS.set('parle.key',e.target.value.trim());
 
 /* ---------- boot ---------- */
