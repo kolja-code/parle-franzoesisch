@@ -73,7 +73,11 @@ input,select,textarea{font:16px Lexend,sans-serif;color:var(--ink);background:va
 .drop input{display:none}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
-.vocab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center}
+.vocab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px 40px 28px;gap:5px;align-items:center}
+.vocab .grp{grid-column:1/-1;font-weight:700;color:var(--blue);margin-top:10px;font-size:15px}
+.vocab input.uv{padding:7px 4px;text-align:center}
+.focusrow{display:flex;gap:8px;align-items:center;width:100%;max-width:340px}
+.focusrow select{min-height:40px;padding:6px 10px;font-size:15px}
 .vocab .h{font-size:13px;color:var(--mute);font-weight:600}
 .vocab input{padding:7px 10px;min-height:40px;font-size:15px}
 .x{background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer;min-height:40px}
@@ -99,6 +103,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <div class="status" id="status">Bereit, wenn du es bist</div>
     <div class="live" id="live">Tippe einmal auf Start. Danach einfach sprechen, ganz ohne Taste.</div>
     <button class="big" id="go">Gespräch starten</button>
+    <label class="focusrow"><span class="note" style="white-space:nowrap">Üben mit</span><select id="focus"></select></label>
     <div class="meta"><span>Wörter geübt <b id="m-used">0</b> / <b id="m-total">0</b></span><span>Runden <b id="m-turns">0</b></span><span>Fehler verbessert <b id="m-fix">0</b></span></div>
     <div class="warn" id="micwarn" hidden></div>
   </div>
@@ -114,6 +119,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <h2>Vokabelseite fotografieren</h2>
     <label class="drop"><input type="file" id="photos" accept="image/*" multiple><b>Fotos auswählen oder aufnehmen</b><br><span class="note">Mehrere Seiten gehen auf einmal. Die Wörter werden automatisch erkannt.</span></label>
     <div class="thumbs" id="thumbs"></div>
+    <div class="row" style="margin-top:10px"><label class="note">Unité <input id="exU" inputmode="numeric" style="width:64px;min-height:40px;padding:6px"></label><label class="note">Volet <input id="exV" inputmode="numeric" style="width:64px;min-height:40px;padding:6px"></label><span class="note">wird auf der Seite meist automatisch erkannt</span></div>
     <div class="row" style="margin-top:10px"><button class="btn pri" id="extract" disabled>Wörter erkennen</button><span class="note" id="exstatus"></span></div>
   </div>
   <div class="panel">
@@ -160,7 +166,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 12</p>
+  <p class="note">App-Version: 5. Dez., Nr. 13</p>
 </section>
 </div>
 
@@ -233,13 +239,14 @@ function errText(e){const c=e&&e.code;return c==='not_granted'?'Claude wurde fü
 
 /* ---------- conversation prompt ---------- */
 function rules(){
-  const w=cur.words.map(x=>x.fr+(x.de?' ('+x.de+')':'')).join('; ');
+  const fw=focusWords();const w=fw.map(x=>x.fr+(x.de?' ('+x.de+')':'')).join('; ');
+  const fl=focusLabel();
   const lvl=cur.level==='a'
     ?'Beginner, German school class 6-7, first or second year of French. Present tense only, very short sentences (max 10 words), very slow progression.'
     :'Adult who had 3 years of school French long ago and is rusty. Present tense, passé composé and futur proche are fine; sentences up to 18 words. If the vocabulary list is short you may also use common A2 everyday words.';
   return `You are "Camille", a warm, encouraging French conversation partner in a speaking-practice app. The learner is ${cur.name}, a native German speaker.
 LEVEL: ${lvl}
-KNOWN VOCABULARY: ${w||'(no list yet: use only the most basic A1 words: greetings, je m\'appelle, j\'aime, family, colours, numbers, animals, food, school, days)'}
+${fl?'CURRENT LESSON: '+fl+' (practise these words especially)\n':''}KNOWN VOCABULARY: ${w||'(no list yet: use only the most basic A1 words: greetings, je m\'appelle, j\'aime, family, colours, numbers, animals, food, school, days)'}
 RULES:
 - Use ONLY the known vocabulary plus basic function words (articles, pronouns, être/avoir/aller/faire, prepositions, conjunctions, numbers, oui/non, question words).
 - YOU choose the topics: pick an everyday situation the vocabulary supports (school, family, hobbies, food, animals, weekend...). Change topic every 4-5 exchanges.
@@ -261,7 +268,7 @@ function tab(name){['talk','vocab','set'].forEach(n=>{$('v-'+n).hidden=n!==name;
 ['talk','vocab','set'].forEach(n=>$('t-'+n).onclick=()=>tab(n));
 function setState(s,label){S.state=s;$('orb').dataset.s=s;$('status').textContent=label||{off:'Pause',listen:'Ich höre zu …',think:'Camille überlegt …',speak:'Camille spricht …'}[s];
   const g=$('go');g.textContent=s==='off'?'Gespräch starten':'Gespräch beenden';g.classList.toggle('stop',s!=='off')}
-function updMeta(){$('m-used').textContent=S.used.size;$('m-total').textContent=cur.words.length;$('m-turns').textContent=S.nturn;$('m-fix').textContent=S.nfix}
+function updMeta(){$('m-used').textContent=S.used.size;$('m-total').textContent=focusWords().length;$('m-turns').textContent=S.nturn;$('m-fix').textContent=S.nfix}
 function addMsg(kind,o){
   $('chatempty').hidden=true;const d=document.createElement('div');d.className='msg '+kind;
   if(kind==='me')d.textContent=o;
@@ -275,7 +282,7 @@ $('showde').checked=LS.get('parle.showde',true);
 $('showde').onchange=e=>{LS.set('parle.showde',e.target.checked);document.querySelectorAll('.msg .de').forEach(x=>x.hidden=!e.target.checked)};
 function resetChat(){S.turns=[];S.used=new Set();S.nturn=0;S.nfix=0;$('chat').querySelectorAll('.msg').forEach(m=>m.remove());$('chatempty').hidden=false;updMeta()}
 function markUsed(text){const t=' '+text.toLowerCase().replace(/[^a-zàâçéèêëîïôûùüÿœ' ]/g,' ')+' ';
-  cur.words.forEach(w=>{const core=w.fr.toLowerCase().replace(/^(le|la|les|l'|un|une|des)\s*/,'').trim();if(core.length>1&&t.includes(core))S.used.add(w.fr)})}
+  focusWords().forEach(w=>{const core=w.fr.toLowerCase().replace(/^(le|la|les|l'|un|une|des)\s*/,'').trim();if(core.length>1&&t.includes(core))S.used.add(w.fr)})}
 
 /* ---------- speech out ---------- */
 let frVoice=null;
@@ -455,19 +462,42 @@ $('orb').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart()};
 $('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
 
 /* ---------- vocab ---------- */
+/* ---------- Unité / Volet ---------- */
+const uvKey=w=>(w.u?'U'+w.u:'')+(w.v?'V'+w.v:'');
+const numSort=(a,b)=>(parseFloat(a)||999)-(parseFloat(b)||999)||String(a).localeCompare(String(b));
+function uvLabel(u,v){return u?('Unité '+u+(v?' · Volet '+v:'')):'Ohne Unité'}
+function focusWords(){const f=cur.focus||'';if(!f)return cur.words;const [u,v]=f.split('|');const ws=cur.words.filter(w=>String(w.u||'')===u&&(!v||String(w.v||'')===v));return ws.length?ws:cur.words}
+function focusLabel(){const f=cur.focus||'';if(!f)return '';const [u,v]=f.split('|');return uvLabel(u,v)}
+function renderFocus(){const sel=$('focus');sel.textContent='';const add=(val,t)=>{const o=document.createElement('option');o.value=val;o.textContent=t;sel.append(o)};
+  add('','Alle Vokabeln ('+cur.words.length+')');
+  const units=[...new Set(cur.words.filter(w=>w.u).map(w=>String(w.u)))].sort(numSort);
+  units.forEach(u=>{add(u,'Unité '+u+' ('+cur.words.filter(w=>String(w.u)===u).length+')');
+    [...new Set(cur.words.filter(w=>String(w.u)===u&&w.v).map(w=>String(w.v)))].sort(numSort).forEach(v=>add(u+'|'+v,'  Unité '+u+' · Volet '+v+' ('+cur.words.filter(w=>String(w.u)===u&&String(w.v)===v).length+')'))});
+  sel.value=cur.focus||'';if(sel.value!==(cur.focus||'')){sel.value=''}
+  sel.closest('.focusrow').hidden=!units.length}
+$('focus').onchange=e=>{cur.focus=e.target.value;save();S.used=new Set();updMeta()};
 function renderVocab(){
   $('vtitle').textContent='Vokabeln von '+cur.name+' ('+cur.words.length+')';
-  const L=$('vlist');L.textContent='';
-  const h1=document.createElement('div');h1.className='h';h1.textContent='Französisch';const h2=document.createElement('div');h2.className='h';h2.textContent='Deutsch';L.append(h1,h2,document.createElement('div'));
-  cur.words.forEach((w,i)=>{
+  const L=$('vlist');L.textContent='';renderFocus();
+  const hd=t=>{const h=document.createElement('div');h.className='h';h.textContent=t;return h};
+  L.append(hd('Französisch'),hd('Deutsch'),hd('Unité'),hd('Volet'),document.createElement('div'));
+  const order=cur.words.map((w,i)=>i).sort((a,b)=>{const A=cur.words[a],B=cur.words[b];return (!A.fr&&!B.fr)?0:!A.fr?-1:!B.fr?1:numSort(A.u||'',B.u||'')||numSort(A.v||'',B.v||'')||a-b});
+  let last=null;
+  order.forEach(i=>{const w=cur.words[i];
+    const g=w.fr?uvLabel(w.u,w.v):'Neu';if(g!==last){last=g;const gh=document.createElement('div');gh.className='grp';gh.textContent=g;L.append(gh)}
     const a=document.createElement('input');a.value=w.fr;a.oninput=()=>{w.fr=a.value;save()};
     const b=document.createElement('input');b.value=w.de||'';b.oninput=()=>{w.de=b.value;save()};
+    const cu=document.createElement('input');cu.className='uv';cu.value=w.u||'';cu.inputMode='numeric';cu.title='Unité';cu.onchange=()=>{w.u=cu.value.trim();save();renderVocab()};
+    const cv=document.createElement('input');cv.className='uv';cv.value=w.v||'';cv.inputMode='numeric';cv.title='Volet';cv.onchange=()=>{w.v=cv.value.trim();save();renderVocab()};
     const x=document.createElement('button');x.className='x';x.textContent='×';x.title='Löschen';x.onclick=()=>{cur.words.splice(i,1);save();renderVocab();updMeta()};
-    L.append(a,b,x)});
+    L.append(a,b,cu,cv,x)});
   if(!cur.words.length){const e=document.createElement('p');e.className='note';e.style.gridColumn='1/-1';e.textContent='Noch keine Wörter. Fotografiere eine Vokabelseite oder füge Wörter hinzu.';L.append(e)}
 }
 function addWords(list){let n=0;const have=new Set(cur.words.map(w=>w.fr.trim().toLowerCase()));
-  list.forEach(w=>{const fr=String(w.fr||'').trim(),de=String(w.de||'').trim();if(fr&&!have.has(fr.toLowerCase())){cur.words.push({fr,de});have.add(fr.toLowerCase());n++}});
+  const du=$('exU').value.trim(),dv=$('exV').value.trim();
+  list.forEach(w=>{const fr=String(w.fr||'').trim(),de=String(w.de||'').trim();const u=String(w.u||du||'').trim(),v=String(w.v||dv||'').trim();
+    if(!fr)return;if(!have.has(fr.toLowerCase())){cur.words.push({fr,de,u,v});have.add(fr.toLowerCase());n++}
+    else{const ex=cur.words.find(x=>x.fr.trim().toLowerCase()===fr.toLowerCase());if(ex&&!ex.u&&u){ex.u=u;ex.v=v}}});
   save();renderVocab();updMeta();return n}
 $('addw').onclick=()=>{cur.words.unshift({fr:'',de:''});renderVocab();$('vlist').querySelectorAll('input')[0].focus()};
 let clearArm=0;$('clearw').onclick=()=>{if(Date.now()-clearArm<3000){cur.words=[];save();renderVocab();updMeta();$('clearw').textContent='Alle löschen'}else{clearArm=Date.now();$('clearw').textContent='Wirklich? Nochmal tippen'}};
@@ -483,7 +513,7 @@ $('extract').onclick=async()=>{
     for(let i=0;i<files.length;i+=per){
       st.textContent='Lese Seite '+(i+1)+' von '+files.length+' … (kann bis zu einer Minute dauern)';
       const blobs=await Promise.all(files.slice(i,i+per).map(shrink));
-      const out=await askClaude('You extract vocabulary from photos of French textbook vocabulary pages used in German schools.',[{role:'user',content:'Extract EVERY French vocabulary entry with its German translation from these photos. Keep articles (le/la/l\'/les/un/une) with nouns, keep the feminine form if shown (e.g. "petit, petite"). Skip example sentences, page numbers, headings and grammar boxes. Reply with ONLY a JSON array like [{"fr":"la maison","de":"das Haus"}].'}],{images:blobs,vision:true});
+      const out=await askClaude('You extract vocabulary from photos of French textbook vocabulary pages used in German schools.',[{role:'user',content:'Extract EVERY French vocabulary entry with its German translation from these photos. Keep articles (le/la/l\'/les/un/une) with nouns, keep the feminine form if shown (e.g. "petit, petite"). Skip example sentences, page numbers and grammar boxes. For EVERY entry also give the textbook unit ("Unité"/"Unit"/"Leçon") number as "u" and the "Volet" (section, sometimes "Étape" or "Atelier") as "v", taken from the page headings or the running header/footer; if a page continues a unit from before, keep that unit. Use only the number or letter, e.g. "3" and "2"; use "" if not visible. Reply with ONLY a JSON array like [{"fr":"la maison","de":"das Haus","u":"3","v":"2"}].'}],{images:blobs,vision:true});
       if(!Array.isArray(out))throw new Error('Keine Wortliste erkannt');
       total+=addWords(out);
     }
@@ -507,7 +537,7 @@ $('vtest').onclick=()=>{const u=new SpeechSynthesisUtterance('Bonjour ! Je m\'ap
 $('tapmode').checked=LS.get('parle.tapmode',false);$('tapmode').onchange=e=>LS.set('parle.tapmode',e.target.checked);
 $('exp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'parle',saved:new Date().toLocaleString('de-DE'),profiles},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='parle-vokabeln-'+new Date().toLocaleDateString('de-DE').replace(/\./g,'-')+'.json';document.body.append(a);a.click();a.remove();$('exstatus').textContent='Sicherung erstellt. Leg die Datei z. B. in iCloud Drive ab.'};
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.profiles))throw 0;
-  d.profiles.forEach(np=>{const ex=profiles.find(p=>p.id===np.id||p.name===np.name);if(ex){const have=new Set(ex.words.map(w=>w.fr.toLowerCase()));(np.words||[]).forEach(w=>{if(w.fr&&!have.has(String(w.fr).toLowerCase()))ex.words.push({fr:String(w.fr),de:String(w.de||'')})})}else profiles.push({id:String(np.id||uid()),name:String(np.name||'Profil'),level:np.level==='w'?'w':'a',rate:String(np.rate||'0.9'),pause:String(np.pause||'2000'),words:(np.words||[]).map(w=>({fr:String(w.fr||''),de:String(w.de||'')}))})});
+  d.profiles.forEach(np=>{const ex=profiles.find(p=>p.id===np.id||p.name===np.name);if(ex){const have=new Set(ex.words.map(w=>w.fr.toLowerCase()));(np.words||[]).forEach(w=>{if(w.fr&&!have.has(String(w.fr).toLowerCase()))ex.words.push({fr:String(w.fr),de:String(w.de||''),u:String(w.u||''),v:String(w.v||'')})})}else profiles.push({id:String(np.id||uid()),name:String(np.name||'Profil'),level:np.level==='w'?'w':'a',rate:String(np.rate||'0.9'),pause:String(np.pause||'2000'),words:(np.words||[]).map(w=>({fr:String(w.fr||''),de:String(w.de||''),u:String(w.u||''),v:String(w.v||'')}))})});
   if(db){for(const p of profiles){const {id,...rest}=p;try{await db.doc('profiles/'+id).set(rest)}catch(x){}}}else LS.set('parle.profiles',profiles);
   renderAll();$('exstatus').textContent='Sicherung geladen.'}catch(x){$('exstatus').textContent='Diese Datei ist keine Parle-Sicherung.'}e.target.value=''};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
