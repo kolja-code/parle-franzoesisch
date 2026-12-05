@@ -259,21 +259,28 @@ function isEcho(t){const w=t.toLowerCase().match(/[a-zà-ÿœ']+/g)||[];if(w.len
 function webRec(){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
   const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=true;
-  r.onstart=()=>{if(S.priming){S.priming=false;S.primed=true;if(S.state!=='listen'){try{r.abort()}catch(e){}}}};
-  r.onresult=e=>{let all='';for(let i=0;i<e.results.length;i++)all+=e.results[i][0].transcript+' ';heard('',all.trim())};
-  r.onend=()=>{if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted&&S.state==='listen')setTimeout(()=>{if(recWanted&&S.state==='listen')try{r.start()}catch(e){}},150)};
+  r.onstart=()=>{S.recOn=true;S.primed=true;S.base=0;S.nres=0;if(S.needTap)tapDone()};
+  r.onresult=e=>{S.nres=e.results.length;
+    if(S.state!=='listen'||Date.now()<S.muteUntil){S.base=e.results.length;return}
+    let all='';for(let i=S.base;i<e.results.length;i++)all+=e.results[i][0].transcript+' ';heard('',all.trim())};
+  r.onend=()=>{S.recOn=false;if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted){setTimeout(()=>{if(recWanted&&!S.recOn)try{r.start()}catch(e){}},150);setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')askTap()},1800)}};
   r.onerror=e=>{
-    if(e.error==='not-allowed'&&S.primed&&S.state==='listen'){recWanted=false;clearTimeout(S.timer);setState('off','Du bist dran');$('live').textContent='Tippe auf „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';return}
+    if(e.error==='not-allowed'&&S.primed){if(S.state==='listen')askTap();return}
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){recWanted=false;micWarn(e.error==='service-not-allowed'?'Die Spracherkennung ist aus. iPhone: Einstellungen > Allgemein > Tastatur > „Diktierfunktion“ einschalten, dann neu laden.':'Das Mikrofon wurde blockiert. Erlaube es (iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon) und lade neu.');stopTalk()}};
   return r;
 }
 function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STANDALONE);if(i<0)w.textContent=t;else{const l=document.createElement('a');l.href=STANDALONE;l.textContent=STANDALONE;l.target='_blank';w.append(t.slice(0,i),l,t.slice(i+STANDALONE.length))}w.hidden=!t}
 function listen(){
   S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
-  S.muteUntil=Date.now()+1200;
-  if(rec&&!dict){recWanted=true;try{rec.start()}catch(e){}}
+  S.muteUntil=Date.now()+1200;S.base=S.nres||0;
+  if(rec&&!dict){recWanted=true;if(!S.recOn){try{rec.start()}catch(e){}}
+    clearTimeout(S.wd);S.wd=setTimeout(()=>{if(S.state==='listen'&&!S.recOn)askTap()},2000)}
 }
-function pauseEars(){clearTimeout(S.timer);if(rec&&!dict){recWanted=false;try{rec.abort()}catch(e){}}}
+/* iPhone-Safari: mic may only restart from a tap. Then one tap per turn. */
+function askTap(){S.needTap=true;$('status').textContent='Du bist dran';$('live').textContent='Tippe auf den Kreis oder „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';$('go').classList.remove('stop')}
+function tapDone(){S.needTap=false;$('go').textContent='Gespräch beenden';$('go').classList.add('stop');$('status').textContent='Ich höre zu …';$('live').textContent='Sprich einfach los.'}
+function tapStart(){recWanted=true;S.muteUntil=Date.now()+300;try{rec.start()}catch(e){}if(S.recOn)tapDone()}
+function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false}
 
 /* ---------- turn loop ---------- */
 async function aiTurn(){
@@ -307,17 +314,18 @@ function startTalk(){
     p.catch(e=>{if(e.code==='unavailable'){micWarn('Französische Spracherkennung ist hier nicht verfügbar. Tippe nochmal auf Start, dann wird die automatische Sprache versucht.');dictLang=false}else if(e.code==='not_granted')micWarn('Mikrofon für diese Seite nicht erlaubt. Du kannst unten tippen.');else if(e.code!=='stopped')micWarn('Mikrofon: '+e.message);stopTalk()});
   }
   if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
-  if(rec&&!S.primed){S.priming=true;recWanted=false;try{rec.start()}catch(e){S.priming=false}}
   if(!sample&&!LS.get('parle.key','')){micWarn('Bitte zuerst unter „Einstellungen“ deinen Claude API-Schlüssel eintragen.');tab('set');return}
   S.hands=earsOn();
+  if(rec&&!dict){recWanted=true;if(!S.recOn)try{rec.start()}catch(e){}}
   if(!earsOn())micWarn(inClaude?'Sprechen geht hier nicht (z. B. auf dem iPhone). Öffne dafür die eigene Webseite: '+STANDALONE+' . Tippen unten klappt überall.':'Sprechen geht in diesem Browser nicht. Nimm Safari auf dem iPhone, oder Chrome/Edge. Tippen unten klappt überall.');
   if(S.turns.length&&S.turns[S.turns.length-1].role==='user')aiTurn();
   else if(S.turns.length)listen();
   else aiTurn();
 }
 let dictLang=true;const STANDALONE='https://kolja-code.github.io/parle-franzoesisch/';
-function stopTalk(){S.hands=false;S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
-$('go').onclick=()=>{if(S.state==='off')startTalk();else stopTalk()};
+function stopTalk(){S.hands=false;S.needTap=false;recWanted=false;clearTimeout(S.wd);if(rec)try{rec.abort()}catch(e){}S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
+$('go').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart();else if(S.state==='off')startTalk();else stopTalk()};
+$('orb').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart()};
 $('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
 
 /* ---------- vocab ---------- */
