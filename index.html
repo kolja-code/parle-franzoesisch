@@ -22,8 +22,8 @@ h2{font-size:22px;margin:0 0 8px;letter-spacing:-.01em}
 .profiles{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 15px Lexend,sans-serif;cursor:pointer;min-height:44px}
 .chip[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-nav{display:flex;gap:4px;margin:14px 0 12px;border-bottom:2px solid var(--line)}
-nav button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:600 16px Lexend,sans-serif;color:var(--mute);cursor:pointer;min-height:44px}
+nav{display:flex;gap:2px;margin:14px 0 12px;border-bottom:2px solid var(--line);overflow-x:auto;scrollbar-width:none}
+nav button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 9px;white-space:nowrap;font:600 15px Lexend,sans-serif;color:var(--mute);cursor:pointer;min-height:44px}
 nav button[aria-selected=true]{color:var(--blue);border-bottom-color:var(--blue)}
 .talk{display:grid;gap:18px}
 @media(min-width:860px){.talk{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
@@ -83,6 +83,30 @@ input,select,textarea{font:16px Lexend,sans-serif;color:var(--ink);background:va
 .x{background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer;min-height:40px}
 .scrollv{max-height:55vh;overflow-y:auto;padding-right:4px}
 label.f{display:block;font-weight:600;margin:10px 0 4px}
+
+.trsetup{display:grid;gap:12px}
+.modes{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.mode{background:var(--bg);border:2px solid var(--line);border-radius:16px;padding:14px;text-align:left;cursor:pointer;font:inherit;color:var(--ink);min-height:90px}
+.mode b{display:block;font-size:18px;color:var(--blue);margin-bottom:4px}
+.mode span{font-size:14px;color:var(--mute)}
+.qcard{text-align:center;display:grid;gap:12px;justify-items:center}
+.qprog{font-size:14px;color:var(--mute)}
+.qbar{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.qbar i{display:block;height:100%;background:var(--blue);width:0;transition:width .3s}
+.qword{font-size:clamp(26px,6vw,38px);font-weight:800;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
+.qsent{font-size:clamp(20px,4.5vw,26px);font-weight:600;line-height:1.35;max-width:32ch}
+.qsent u{text-decoration:none;border-bottom:3px solid var(--blue);padding:0 18px}
+.qhint{font-size:15px;color:var(--mute);max-width:40ch}
+.qtag{display:inline-block;background:var(--blue2);color:var(--blue);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600}
+.qin{max-width:420px;text-align:center;font-size:20px}
+.fb{border-radius:14px;padding:12px 16px;width:100%;max-width:460px;font-size:16px}
+.fb.ok{background:color-mix(in srgb,#1d8a4a 15%,var(--bg));border:1px solid color-mix(in srgb,#1d8a4a 45%,var(--bg))}
+.fb.half{background:color-mix(in srgb,var(--amber) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--amber) 50%,var(--bg))}
+.fb.no{background:color-mix(in srgb,var(--red) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--red) 45%,var(--bg))}
+.grade{font-size:72px;font-weight:800;line-height:1;color:var(--blue)}
+.reslist{display:grid;gap:6px}
+.resrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.resrow .g{font-weight:800;font-size:20px;color:var(--blue);min-width:28px;text-align:right}
+.wrongs{text-align:left;width:100%;max-width:460px;font-size:15px}
 [hidden]{display:none!important}
 </style>
 
@@ -94,6 +118,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
 <nav role="tablist">
   <button role="tab" id="t-talk" aria-selected="true">Sprechen</button>
   <button role="tab" id="t-vocab" aria-selected="false">Vokabeln</button>
+  <button role="tab" id="t-train" aria-selected="false">Trainer</button>
   <button role="tab" id="t-set" aria-selected="false">Einstellungen</button>
 </nav>
 
@@ -114,6 +139,48 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   </div>
 </section>
 
+
+<section id="v-train" hidden>
+  <div class="panel" id="tr-setup">
+    <h2>Vokabeltrainer</h2>
+    <div class="trsetup">
+      <label class="focusrow" style="max-width:420px"><span class="note" style="white-space:nowrap">Unité / Volet</span><select id="trscope"></select></label>
+      <label class="focusrow" style="max-width:420px"><span class="note" style="white-space:nowrap">Richtung</span><select id="trdir"><option value="de">Deutsch → Französisch</option><option value="fr">Französisch → Deutsch</option></select></label>
+      <div class="modes">
+        <button class="mode" id="m-learn" type="button"><b>Abfragen</b><span>Alle Wörter, falsche kommen wieder, bis alles sitzt.</span></button>
+        <button class="mode" id="m-test" type="button"><b>Teste mich</b><span>10 Vokabeln, mit Note.</span></button>
+        <button class="mode" id="m-sent" type="button"><b>Teste mich mit Sätzen</b><span>10 Lückensätze mit masculin, feminin und Plural, mit Note.</span></button>
+      </div>
+      <p class="note" id="trmsg"></p>
+    </div>
+  </div>
+  <div class="panel" id="tr-q" hidden>
+    <div class="qcard">
+      <div class="qbar"><i id="qbar"></i></div>
+      <div class="qprog" id="qprog"></div>
+      <div id="qtag"></div>
+      <div id="qprompt"></div>
+      <div class="qhint" id="qhint"></div>
+      <form id="qform" style="width:100%;display:grid;justify-items:center;gap:10px"><input id="qin" class="qin" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="big" id="qcheck">Prüfen</button></form>
+      <div id="qfb" class="fb" hidden></div>
+      <div class="row" id="qafter" hidden style="justify-content:center"><button class="btn" id="qright" type="button">Ich hatte recht</button><button class="btn" id="qsay" type="button">Anhören</button><button class="big" id="qnext" type="button" style="min-width:160px">Weiter</button></div>
+      <button class="btn" id="qquit" type="button">Abbrechen</button>
+    </div>
+  </div>
+  <div class="panel" id="tr-res" hidden>
+    <div class="qcard">
+      <div class="note" id="rlabel"></div>
+      <div class="grade" id="rgrade"></div>
+      <div id="rscore" style="font-size:18px;font-weight:600"></div>
+      <div class="wrongs" id="rwrong"></div>
+      <div class="row" style="justify-content:center"><button class="btn" id="ragain" type="button">Nochmal</button><button class="btn pri" id="rback" type="button">Zur Auswahl</button></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Ergebnisse von <span id="hname"></span></h2>
+    <div class="reslist" id="hist"></div>
+  </div>
+</section>
 <section id="v-vocab" hidden>
   <div class="panel">
     <h2>Vokabelseite fotografieren</h2>
@@ -166,7 +233,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 13</p>
+  <p class="note">App-Version: 5. Dez., Nr. 14</p>
 </section>
 </div>
 
@@ -263,9 +330,9 @@ function renderProfiles(){
   const box=$('profiles');box.textContent='';
   profiles.forEach(p=>{const b=document.createElement('button');b.className='chip';b.textContent=p.name;b.setAttribute('aria-pressed',p===cur);b.onclick=()=>{if(S.state!=='off')stopTalk();cur=p;LS.set('parle.cur',p.id);resetChat();renderAll()};box.append(b)});
 }
-function renderAll(){renderProfiles();renderVocab();renderSettings();updMeta()}
-function tab(name){['talk','vocab','set'].forEach(n=>{$('v-'+n).hidden=n!==name;$('t-'+n).setAttribute('aria-selected',n===name)})}
-['talk','vocab','set'].forEach(n=>$('t-'+n).onclick=()=>tab(n));
+function renderAll(){renderProfiles();renderVocab();renderSettings();updMeta();if(typeof renderTrainer==='function'&&!$('v-train').hidden)renderTrainer()}
+function tab(name){if(name==='train'){trShow(T.items.length&&!$('tr-q').hidden?'q':'setup');renderTrainer()}['talk','vocab','train','set'].forEach(n=>{$('v-'+n).hidden=n!==name;$('t-'+n).setAttribute('aria-selected',n===name)})}
+['talk','vocab','train','set'].forEach(n=>$('t-'+n).onclick=()=>tab(n));
 function setState(s,label){S.state=s;$('orb').dataset.s=s;$('status').textContent=label||{off:'Pause',listen:'Ich höre zu …',think:'Camille überlegt …',speak:'Camille spricht …'}[s];
   const g=$('go');g.textContent=s==='off'?'Gespräch starten':'Gespräch beenden';g.classList.toggle('stop',s!=='off')}
 function updMeta(){$('m-used').textContent=S.used.size;$('m-total').textContent=focusWords().length;$('m-turns').textContent=S.nturn;$('m-fix').textContent=S.nfix}
@@ -521,6 +588,116 @@ $('extract').onclick=async()=>{
   }catch(e){st.textContent='Das hat nicht geklappt: '+errText(e)}
   $('extract').disabled=!files.length;
 };
+
+
+/* ---------- Vokabeltrainer ---------- */
+function fillScope(sel,val){sel.textContent='';const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.append(o)};
+  add('','Alle Vokabeln ('+cur.words.filter(w=>w.fr).length+')');
+  const units=[...new Set(cur.words.filter(w=>w.u).map(w=>String(w.u)))].sort(numSort);
+  units.forEach(u=>{add(u,'Unité '+u+' ('+cur.words.filter(w=>String(w.u)===u).length+')');
+    [...new Set(cur.words.filter(w=>String(w.u)===u&&w.v).map(w=>String(w.v)))].sort(numSort).forEach(v=>add(u+'|'+v,'  Unité '+u+' · Volet '+v+' ('+cur.words.filter(w=>String(w.u)===u&&String(w.v)===v).length+')'))});
+  sel.value=val||'';if(sel.value!==(val||''))sel.value='';return units.length}
+function scopeWords(f){const ws=cur.words.filter(w=>w.fr&&w.fr.trim());if(!f)return ws;const [u,v]=f.split('|');return ws.filter(w=>String(w.u||'')===u&&(!v||String(w.v||'')===v))}
+function scopeLabel(f){if(!f)return 'Alle Vokabeln';const [u,v]=f.split('|');return uvLabel(u,v)}
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const deacc=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'');
+const norm=t=>String(t||'').toLowerCase().replace(/[’`´]/g,"'").replace(/[.!?¡¿"«»()]/g,' ').replace(/\s+/g,' ').replace(/\s*'\s*/g,"'").trim();
+const ART=/^(le|la|les|l'|un|une|des|du|de la|de l'|der|die|das|ein|eine|einen|sich)\s*/;
+function variants(exp){const full=norm(exp);const parts=full.split(/\s*[,;/]\s*/).filter(Boolean);return [...new Set([full,...parts])]}
+/* 1 = right, .5 = only accents/article wrong, 0 = wrong */
+function judge(ans,exp,lang){const a=norm(ans);if(!a)return 0;const vs=variants(exp);
+  if(vs.includes(a))return 1;
+  if(vs.some(v=>deacc(v)===deacc(a)))return .5;
+  const strip=x=>x.replace(ART,'');
+  if(lang==='de'&&vs.some(v=>strip(v)===strip(a)))return 1;
+  if(vs.some(v=>deacc(strip(v))===deacc(strip(a))&&strip(v)!==v))return .5;
+  return 0}
+function gradeOf(p){return p>=.92?1:p>=.81?2:p>=.67?3:p>=.5?4:p>=.3?5:6}
+const T={mode:'',items:[],i:0,score:0,first:new Set(),wrong:[],cur:null,pts:0,scope:'',dir:'de'};
+function trShow(v){$('tr-setup').hidden=v!=='setup';$('tr-q').hidden=v!=='q';$('tr-res').hidden=v!=='res'}
+function renderTrainer(){fillScope($('trscope'),cur.trScope);$('trdir').value=cur.trDir||'de';$('hname').textContent=cur.name;renderHist()}
+$('trscope').onchange=e=>{cur.trScope=e.target.value;save()};$('trdir').onchange=e=>{cur.trDir=e.target.value;save()};
+function renderHist(){const H=$('hist');H.textContent='';const rs=(cur.results||[]).slice().reverse();
+  if(!rs.length){const p=document.createElement('p');p.className='note';p.textContent='Noch keine Tests. Starte oben mit „Teste mich“.';H.append(p);return}
+  rs.slice(0,30).forEach(r=>{const row=document.createElement('div');row.className='resrow';
+    const a=document.createElement('div');const t=document.createElement('div');t.style.fontWeight='600';t.textContent=r.label+' · '+(r.mode==='saetze'?'Sätze':'Vokabeln');
+    const d=document.createElement('div');d.className='note';d.textContent=r.date;a.append(t,d);
+    const sc=document.createElement('div');sc.className='note';sc.textContent=fmtPts(r.score)+'/'+r.total;
+    const g=document.createElement('div');g.className='g';g.textContent=r.grade;row.append(a,sc,g);H.append(row)})}
+const fmtPts=x=>String(Math.round(x*2)/2).replace('.',',');
+function sayFr(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.speak(u)}catch(e){}}
+async function trStart(mode){
+  T.mode=mode;T.scope=$('trscope').value;T.dir=$('trdir').value;T.i=0;T.score=0;T.wrong=[];T.first=new Set();
+  const ws=scopeWords(T.scope);$('trmsg').textContent='';
+  if(!ws.length){$('trmsg').textContent='In dieser Auswahl gibt es noch keine Vokabeln.';return}
+  if(mode==='learn')T.items=shuffle(ws).map(w=>({w}));
+  if(mode==='test')T.items=shuffle(ws).slice(0,10).map(w=>({w}));
+  if(mode==='sent'){
+    $('trmsg').textContent='Camille schreibt deine Sätze … (dauert etwa 10–30 Sekunden)';['m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=true);
+    try{T.items=await makeSentences(shuffle(ws).slice(0,10),ws)}catch(e){$('trmsg').textContent='Das hat nicht geklappt: '+errText(e);T.items=[]}
+    ['m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=false);if(!T.items.length)return;$('trmsg').textContent='';
+  }
+  T.total=T.items.length;trShow('q');trAsk();
+}
+async function makeSentences(pick,all){
+  const lvl=cur.level==='a'?'German school class 7, 1st-2nd year of French: present tense, short simple sentences (max 10 words).':'rusty adult learner, A2: present, passé composé, futur proche; sentences up to 15 words.';
+  const list=pick.map(w=>w.fr+(w.de?' = '+w.de:'')).join('\n');const known=all.map(w=>w.fr).join(', ');
+  const out=await askClaude('You write French gap-fill (Lückentext) exercises for German learners.',[{role:'user',content:
+`Write exactly ${pick.length} gap-fill sentences, one for each target word below, in this order. Level: ${lvl}
+TARGET WORDS:
+${list}
+Rules:
+- Each sentence contains exactly one gap written as ___ where the learner must write the target word in the CORRECT FORM.
+- To make it harder, vary the form: for nouns sometimes require the plural; for adjectives require masculine, feminine, masculine plural or feminine plural agreement; for verbs require the right conjugated form. Mix these so that about half the items need a form different from the dictionary form.
+- The article stays outside the gap when it gives away gender; keep the gap to the target word itself (for a noun with article, the gap is only the noun).
+- Use otherwise only these known words plus very basic function words: ${known}
+- "base" = dictionary form shown to the learner in brackets, "form" = what changes, in German, one of: "maskulin", "feminin", "Plural", "maskulin Plural", "feminin Plural", "Verbform", "Grundform".
+- "answer" = exactly the word that fills the gap; "alt" = other acceptable spellings (or []).
+- "de" = German translation of the whole sentence.
+Reply with ONLY a JSON array: [{"sentence":"Mes sœurs sont très ___ .","base":"petit","form":"feminin Plural","answer":"petites","alt":[],"de":"Meine Schwestern sind sehr klein."}]`}],{vision:true});
+  if(!Array.isArray(out))throw new Error('Keine Sätze erhalten');
+  return out.filter(x=>x&&x.sentence&&x.answer&&String(x.sentence).includes('___')).slice(0,10).map(x=>({s:{sentence:String(x.sentence),base:String(x.base||''),form:String(x.form||''),answer:String(x.answer),alt:Array.isArray(x.alt)?x.alt.map(String):[],de:String(x.de||'')}}));
+}
+function trAsk(){
+  const it=T.items[T.i];T.cur=it;$('qfb').hidden=true;$('qafter').hidden=true;$('qform').hidden=false;$('qin').value='';
+  const done=T.mode==='learn'?T.first.size:T.i;$('qbar').style.width=(100*done/T.total)+'%';
+  $('qprog').textContent=T.mode==='learn'?(T.first.size+' von '+T.total+' gelernt'):('Frage '+(T.i+1)+' von '+T.total);
+  const P=$('qprompt'),Hh=$('qhint'),G=$('qtag');P.textContent='';Hh.textContent='';G.textContent='';
+  if(it.s){P.className='qsent';const [a,b]=it.s.sentence.split('___');const gap=document.createElement('u');gap.textContent=' ';P.append(a,gap,b||'');
+    const tag=document.createElement('span');tag.className='qtag';tag.textContent=(it.s.base||'?')+(it.s.form?' · '+it.s.form:'');G.append(tag);Hh.textContent=it.s.de;$('qin').placeholder='Wort in der richtigen Form';}
+  else{P.className='qword';const w=it.w;const ask=T.dir==='de'?(w.de||'(keine Übersetzung)'):w.fr;P.textContent=ask;
+    Hh.textContent=T.dir==='de'?'Wie heißt das auf Französisch?':'Was heißt das auf Deutsch?';$('qin').placeholder=T.dir==='de'?'auf Französisch …':'auf Deutsch …';if(T.dir==='fr')sayFr(w.fr)}
+  setTimeout(()=>$('qin').focus(),50);
+}
+function expected(it){return it.s?[it.s.answer,...it.s.alt].join(', '):(T.dir==='de'?it.w.fr:(it.w.de||''))}
+$('qform').onsubmit=e=>{e.preventDefault();const it=T.cur;const ans=$('qin').value;
+  let p=it.s?Math.max(judge(ans,it.s.answer,'fr'),...it.s.alt.map(a=>judge(ans,a,'fr'))):judge(ans,expected(it),T.dir==='de'?'fr':'de');
+  T.pts=p;showFb(p,ans)};
+function showFb(p,ans){const it=T.cur;const fb=$('qfb');fb.hidden=false;fb.className='fb '+(p===1?'ok':p>0?'half':'no');fb.textContent='';
+  const head=document.createElement('b');head.textContent=p===1?'Richtig! ':p>0?'Fast! Achte auf Akzente oder den Artikel. ':'Leider falsch. ';fb.append(head);
+  if(p<1){fb.append('Richtig ist: ');const c=document.createElement('b');c.textContent=it.s?it.s.answer:expected(it);fb.append(c)}
+  if(it.s&&p<1){fb.append(document.createElement('br'),it.s.sentence.replace('___',it.s.answer))}
+  $('qform').hidden=true;$('qafter').hidden=false;$('qright').hidden=p===1;$('qnext').focus();}
+$('qright').onclick=()=>{T.pts=1;showFb(1,'')};
+$('qsay').onclick=()=>{const it=T.cur;sayFr(it.s?it.s.sentence.replace('___',it.s.answer):it.w.fr)};
+$('qnext').onclick=()=>{const it=T.cur;
+  if(T.mode==='learn'){if(T.pts===1){T.first.add(it.w)}else{T.items.push(it);if(!T.wrong.includes(it))T.wrong.push(it)}T.i++;if(T.first.size>=T.total)return trEnd();return trAsk()}
+  T.score+=T.pts;if(T.pts<1)T.wrong.push({it,pts:T.pts});T.i++;if(T.i>=T.items.length)return trEnd();trAsk()};
+$('qquit').onclick=()=>{speechSynthesis.cancel();trShow('setup')};
+function trEnd(){trShow('res');$('qbar').style.width='100%';const R=$('rwrong');R.textContent='';
+  $('rlabel').textContent=scopeLabel(T.scope)+' · '+(T.mode==='sent'?'Sätze':T.mode==='test'?'Vokabeltest':'Abfragen');
+  if(T.mode==='learn'){$('rgrade').textContent='Geschafft!';$('rgrade').style.fontSize='44px';
+    $('rscore').textContent=(T.total-T.wrong.length)+' von '+T.total+' beim ersten Mal richtig';
+    if(T.wrong.length){const h=document.createElement('p');h.className='note';h.textContent='Diese waren schwierig:';R.append(h);T.wrong.forEach(x=>{const d=document.createElement('div');d.textContent=x.w.fr+' = '+(x.w.de||'');R.append(d)})}
+    return}
+  const pct=T.score/T.total,g=gradeOf(pct);$('rgrade').style.fontSize='';$('rgrade').textContent=g;
+  $('rscore').textContent='Note '+g+' · '+fmtPts(T.score)+' von '+T.total+' Punkten ('+Math.round(pct*100)+' %)';
+  if(T.wrong.length){const h=document.createElement('p');h.className='note';h.textContent='Das solltest du noch üben:';R.append(h);
+    T.wrong.forEach(x=>{const d=document.createElement('div');d.textContent=x.it.s?(x.it.s.sentence.replace('___',x.it.s.answer)+'  ('+x.it.s.base+' · '+x.it.s.form+')'):(x.it.w.fr+' = '+(x.it.w.de||''));R.append(d)})}
+  cur.results=cur.results||[];cur.results.push({date:new Date().toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}),mode:T.mode==='sent'?'saetze':'vokabeln',scope:T.scope,label:scopeLabel(T.scope),score:T.score,total:T.total,grade:g});
+  if(cur.results.length>300)cur.results.splice(0,cur.results.length-300);save();renderHist()}
+$('ragain').onclick=()=>trStart(T.mode);$('rback').onclick=()=>{trShow('setup');renderTrainer()};
+$('m-learn').onclick=()=>trStart('learn');$('m-test').onclick=()=>trStart('test');$('m-sent').onclick=()=>trStart('sent');
 
 /* ---------- settings ---------- */
 function renderSettings(){$('pname').value=cur.name;$('plevel').value=cur.level;$('prate').value=cur.rate||'0.9';$('ppause').value=cur.pause||'2000'}
