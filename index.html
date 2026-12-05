@@ -152,12 +152,15 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <h2>Claude API-Schlüssel</h2>
     <p class="note">Nur nötig, wenn du die App außerhalb von claude.ai öffnest. Der Schlüssel bleibt in diesem Browser gespeichert.</p>
     <input id="apikey" type="password" placeholder="sk-ant-…">
+    <label class="f" for="oaikey">OpenAI-Schlüssel für die Spracherkennung (iPhone)</label>
+    <input id="oaikey" type="password" placeholder="sk-…">
+    <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="oaiall" style="width:auto;min-height:0"> Auch am Computer benutzen (sonst nur auf iPhone/iPad)</label>
   </div>
   <p class="note" id="engineinfo"></p>
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 8</p>
+  <p class="note">App-Version: 5. Dez., Nr. 9</p>
 </section>
 </div>
 
@@ -176,7 +179,7 @@ async function loadProfiles(){
   else if(sbUser){
     const {data,error}=await sb.from('parle_data').select('id,data');
     if(error){profiles=LS.get('parle.profiles',[]);cloudMsg('Online-Speicher nicht erreichbar: '+error.message)}
-    else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}
+    else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}if(st&&st.data&&st.data.oai){LS.set('parle.oai',st.data.oai);$('oaikey').value=st.data.oai}
       const ps=(data||[]).filter(r=>r.id!=='_settings').map(r=>({...r.data,id:r.id,words:Array.isArray(r.data.words)?r.data.words:[]}));
       const local=LS.get('parle.profiles',[]);
       if(!ps.length&&local.length){profiles=local;for(const p of profiles)await cloudPut(p);cloudMsg('Deine bisherigen Vokabeln wurden online gespeichert.')}
@@ -323,6 +326,7 @@ function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STAN
 function listen(){
   S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
   S.muteUntil=Date.now()+500;
+  if(useOai()){S.muteUntil=Date.now()+700;V.busy=false;return}
   if(rec&&!dict){recWanted=true;
     if(LS.get('parle.tapmode',false)){askTap();return}
     freshStart('dein Zug');
@@ -332,7 +336,7 @@ function listen(){
 function askTap(){S.needTap=true;dbg('Warte auf Tippen');$('status').textContent='Du bist dran';$('live').textContent='Tippe auf den Kreis oder „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';$('go').classList.remove('stop')}
 function tapDone(){S.needTap=false;$('go').textContent='Gespräch beenden';$('go').classList.add('stop');$('status').textContent='Ich höre zu …';$('live').textContent='Sprich einfach los.'}
 function tapStart(){recWanted=true;S.muteUntil=Date.now()+200;freshStart('Tippen')}
-function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false;if(rec&&!dict)killRec()}
+function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false;if(useOai()||V.mr)oaiPause();else if(rec&&!dict)killRec()}
 
 /* ---------- turn loop ---------- */
 async function aiTurn(){
@@ -358,7 +362,58 @@ function userSaid(t){
   S.turns.push({role:'user',content:t});
   aiTurn();
 }
-const earsOn=()=>!!(dict||rec);
+
+/* ---------- engine 2: own recording + OpenAI transcription (reliable on iPhone) ---------- */
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const useOai=()=>!inClaude&&!!LS.get('parle.oai','')&&!!window.MediaRecorder&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&(IOS||!RCls||LS.get('parle.oaiall',false));
+const V={stream:null,ctx:null,an:null,buf:null,mr:null,chunks:[],loop:0,floor:.01,talk:0,quiet:0,heardSpeech:false,started:0,busy:false};
+async function oaiInit(){
+  if(!V.ctx){const AC=window.AudioContext||window.webkitAudioContext;V.ctx=new AC()}
+  try{V.ctx.resume()}catch(e){}
+  if(V.stream&&V.stream.active)return true;
+  try{V.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){dbg('Mikro verweigert: '+e.name);micWarn('Das Mikrofon wurde nicht erlaubt. iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon > Erlauben, dann neu laden.');return false}
+  const src=V.ctx.createMediaStreamSource(V.stream);V.an=V.ctx.createAnalyser();V.an.fftSize=1024;src.connect(V.an);V.buf=new Float32Array(V.an.fftSize);
+  dbg('Mikro offen (Aufnahme-Modus)');clearInterval(V.loop);V.loop=setInterval(vadTick,50);return true;
+}
+function level(){V.an.getFloatTimeDomainData(V.buf);let q=0;for(let i=0;i<V.buf.length;i++)q+=V.buf[i]*V.buf[i];return Math.sqrt(q/V.buf.length)}
+function mrStart(){
+  if(!V.stream)return;const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];const t=types.find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x));
+  V.chunks=[];V.heardSpeech=false;V.talk=0;V.quiet=0;V.started=Date.now();
+  try{V.mr=new MediaRecorder(V.stream,t?{mimeType:t}:undefined)}catch(e){dbg('Recorder-Fehler: '+e.message);return}
+  V.mr.ondataavailable=e=>{if(e.data&&e.data.size)V.chunks.push(e.data)};V.mr.start(250);
+}
+function mrStop(send){const mr=V.mr;V.mr=null;if(!mr||mr.state==='inactive')return;
+  mr.onstop=()=>{if(!send)return;const type=mr.mimeType||'audio/mp4';const blob=new Blob(V.chunks,{type});transcribe(blob,type)};try{mr.stop()}catch(e){}}
+function vadTick(){
+  if(!V.an)return;const l=level();
+  if(S.state!=='listen'||S.needTap||V.busy){V.floor=V.floor*.98+Math.min(l,.05)*.02;return}
+  if(!V.mr){mrStart();return}
+  if(Date.now()<S.muteUntil){V.floor=V.floor*.9+Math.min(l,.05)*.1;return}
+  const thr=Math.max(.012,V.floor*3);
+  if(l>thr){V.talk+=50;V.quiet=0;if(V.talk>=200&&!V.heardSpeech){V.heardSpeech=true;$('live').textContent='Ich höre dich …';dbg('Sprache erkannt')}}
+  else{V.quiet+=50;if(!V.heardSpeech){V.talk=0;V.floor=V.floor*.95+l*.05}}
+  if(V.heardSpeech&&V.quiet>=(+cur.pause||2000)){dbg('Pause → senden');V.busy=true;$('live').textContent='Ich verstehe …';mrStop(true)}
+  else if(!V.heardSpeech&&Date.now()-V.started>25000){mrStop(false)}
+  else if(Date.now()-V.started>45000){V.busy=true;mrStop(true)}
+}
+async function transcribe(blob,type){
+  const ext=/mp4|m4a|aac/.test(type)?'m4a':'webm';
+  const vocab=cur.words.slice(0,60).map(w=>w.fr).join(', ');
+  const send=async model=>{const f=new FormData();f.append('file',blob,'rede.'+ext);f.append('model',model);f.append('language','fr');if(vocab)f.append('prompt','Vocabulaire: '+vocab);
+    return fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+LS.get('parle.oai','')},body:f})};
+  try{
+    let r=await send('gpt-4o-mini-transcribe');if(r.status===400||r.status===404)r=await send('whisper-1');
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error&&j.error.message||('Fehler '+r.status));
+    const t=String(j.text||'').trim();dbg('Erkannt: '+t.slice(0,50));V.busy=false;
+    if(S.state!=='listen')return;
+    if(!t||isEcho(t)||/sous-titr|amara\.org/i.test(t)){$('live').textContent='Ich habe nichts verstanden. Sprich einfach nochmal.';return}
+    userSaid(t);
+  }catch(e){V.busy=false;dbg('Erkennung fehlgeschlagen: '+e.message);$('live').textContent='Spracherkennung fehlgeschlagen: '+e.message}
+}
+function oaiPause(){V.busy=false;mrStop(false)}
+function oaiStop(){oaiPause();clearInterval(V.loop);V.loop=0;if(V.stream){V.stream.getTracks().forEach(t=>t.stop());V.stream=null}V.an=null}
+const earsOn=()=>!!(dict||rec||useOai());
 function startTalk(){
   micWarn('');
   if(dict){
@@ -368,14 +423,15 @@ function startTalk(){
   if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
   if(!sample&&!LS.get('parle.key','')){micWarn('Bitte zuerst unter „Einstellungen“ deinen Claude API-Schlüssel eintragen.');tab('set');return}
   S.hands=earsOn();
-  if(rec&&!dict){freshStart('Erlaubnis');}
+  if(useOai()){oaiInit().then(ok=>{if(!ok)stopTalk()})}
+  else if(rec&&!dict){freshStart('Erlaubnis');}
   if(!earsOn())micWarn(inClaude?'Sprechen geht hier nicht (z. B. auf dem iPhone). Öffne dafür die eigene Webseite: '+STANDALONE+' . Tippen unten klappt überall.':'Sprechen geht in diesem Browser nicht. Nimm Safari auf dem iPhone, oder Chrome/Edge. Tippen unten klappt überall.');
   if(S.turns.length&&S.turns[S.turns.length-1].role==='user')aiTurn();
   else if(S.turns.length)listen();
   else aiTurn();
 }
 let dictLang=true;const STANDALONE='https://kolja-code.github.io/parle-franzoesisch/';
-function stopTalk(){S.hands=false;S.needTap=false;clearTimeout(S.wd);if(rec)killRec();S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
+function stopTalk(){S.hands=false;oaiStop();S.needTap=false;clearTimeout(S.wd);if(rec)killRec();S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
 $('go').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart();else if(S.state==='off')startTalk();else stopTalk()};
 $('orb').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart()};
 $('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
@@ -437,17 +493,20 @@ $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=J
   if(db){for(const p of profiles){const {id,...rest}=p;try{await db.doc('profiles/'+id).set(rest)}catch(x){}}}else LS.set('parle.profiles',profiles);
   renderAll();$('exstatus').textContent='Sicherung geladen.'}catch(x){$('exstatus').textContent='Diese Datei ist keine Parle-Sicherung.'}e.target.value=''};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-$('apikey').value=LS.get('parle.key','');let keyT=0;$('apikey').oninput=e=>{const k=e.target.value.trim();LS.set('parle.key',k);clearTimeout(keyT);if(sbUser)keyT=setTimeout(()=>sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:k},updated_at:new Date().toISOString()}),800)};
+$('apikey').value=LS.get('parle.key','');let keyT=0;function pushKeys(){clearTimeout(keyT);if(sbUser)keyT=setTimeout(()=>sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:LS.get('parle.key',''),oai:LS.get('parle.oai','')},updated_at:new Date().toISOString()}),800)}
+$('apikey').oninput=e=>{LS.set('parle.key',e.target.value.trim());pushKeys()};
+$('oaikey').value=LS.get('parle.oai','');$('oaikey').oninput=e=>{LS.set('parle.oai',e.target.value.trim());pushKeys();engineInfo()};
+$('oaiall').checked=LS.get('parle.oaiall',false);$('oaiall').onchange=e=>{LS.set('parle.oaiall',e.target.checked);engineInfo()};
 $('clogin').onclick=async()=>{cloudMsg('Melde an …');const {data,error}=await sb.auth.signInWithPassword({email:$('cemail').value.trim(),password:$('cpw').value});
   if(error){cloudMsg(/invalid/i.test(error.message)?'E-Mail oder Passwort stimmt nicht.':'Anmelden fehlgeschlagen: '+error.message);return}
   sbUser=data.user;$('cpw').value='';cloudMsg('');await loadProfiles();
   if(LS.get('parle.key','')&&!$('apikey').value)$('apikey').value=LS.get('parle.key','');
-  if(LS.get('parle.key',''))sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:LS.get('parle.key','')},updated_at:new Date().toISOString()});
+  if(LS.get('parle.key',''))pushKeys();
   renderAll();renderCloud()};
 $('clogout').onclick=async()=>{await sb.auth.signOut();sbUser=null;cloudMsg('Abgemeldet. Die Vokabeln bleiben auf diesem Gerät gespeichert.');renderCloud();await loadProfiles();renderAll()};
 
 /* ---------- boot ---------- */
-function engineInfo(){$('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db||sbUser?'online (auf allen Geräten gleich)':'nur dieses Gerät')}
+function engineInfo(){$('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':useOai()?'Aufnahme + OpenAI-Erkennung':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db||sbUser?'online (auf allen Geräten gleich)':'nur dieses Gerät')}
 async function boot(){
   if(inClaude){
     [db,sample,dict]=await Promise.all(['db','sample','dictation'].map(n=>window.claude.use(n).catch(()=>null)));
