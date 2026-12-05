@@ -160,7 +160,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 11</p>
+  <p class="note">App-Version: 5. Dez., Nr. 12</p>
 </section>
 </div>
 
@@ -181,9 +181,18 @@ async function loadProfiles(){
     if(error){profiles=LS.get('parle.profiles',[]);cloudMsg('Online-Speicher nicht erreichbar: '+error.message)}
     else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}if(st&&st.data&&st.data.oai){LS.set('parle.oai',st.data.oai);$('oaikey').value=st.data.oai}
       const ps=(data||[]).filter(r=>r.id!=='_settings').map(r=>({...r.data,id:r.id,words:Array.isArray(r.data.words)?r.data.words:[]}));
-      const local=LS.get('parle.profiles',[]);
-      if(!ps.length&&local.length){profiles=local;for(const p of profiles)await cloudPut(p);cloudMsg('Deine bisherigen Vokabeln wurden online gespeichert.')}
-      else{profiles=ps;LS.set('parle.profiles',profiles)}}
+      /* merge: never drop local profiles or words; make sure the default profiles exist */
+      const local=LS.get('parle.profiles',[]);const changed=new Set();
+      profiles=ps;
+      for(const lp of [...local,...DEFAULTS]){
+        const ex=profiles.find(p=>p.id===lp.id);
+        if(!ex){profiles.push({...lp,words:[...(lp.words||[])]});changed.add(lp.id);continue}
+        const have=new Set(ex.words.map(w=>String(w.fr).toLowerCase()));
+        (lp.words||[]).forEach(w=>{if(w.fr&&!have.has(String(w.fr).toLowerCase())){ex.words.push(w);have.add(String(w.fr).toLowerCase());changed.add(ex.id)}});
+      }
+      for(const p of profiles)if(changed.has(p.id))await cloudPut(p);
+      if([...changed].some(id=>(local.find(l=>l.id===id)||{words:[]}).words.length))cloudMsg('Vokabeln von diesem Gerät wurden online ergänzt.');
+      LS.set('parle.profiles',profiles)}
   }
   else profiles=LS.get('parle.profiles',[]);
   if(!profiles.length)profiles=DEFAULTS.map(p=>({...p,words:[]}));
