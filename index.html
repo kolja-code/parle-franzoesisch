@@ -145,6 +145,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <input id="apikey" type="password" placeholder="sk-ant-…">
   </div>
   <p class="note" id="engineinfo"></p>
+  <p class="note">App-Version: 5. Dez., Nr. 4</p>
 </section>
 </div>
 
@@ -245,7 +246,7 @@ function pickVoice(){
   const want=LS.get('parle.voice','');frVoice=v.find(x=>x.name===want)||v[0]||null;
   const sel=$('pvoice');if(!sel)return;sel.textContent='';
   v.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
-  if(frVoice)sel.value=frVoice.name;$('voicebox').hidden=!v.length}
+  if(frVoice)sel.value=frVoice.name;$('voicebox').hidden=false;if(!v.length){const o=document.createElement('option');o.textContent='Keine französische Stimme gefunden';sel.append(o)}}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 function speak(text){return new Promise(res=>{
   if(!('speechSynthesis' in window)||!text){res();return}
