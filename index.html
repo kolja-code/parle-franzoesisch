@@ -423,6 +423,7 @@ async function boot(){
   }
   if(!dict){rec=inClaude?null:webRec()}
   if(!sample){$('keypanel').hidden=false}
+  if(inClaude)$('exp').hidden=true;
   $('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db?'in der App (geräteübergreifend)':'nur dieser Browser');
   await loadProfiles();renderAll();
 }
