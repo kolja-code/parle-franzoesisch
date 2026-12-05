@@ -120,6 +120,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <div class="row" style="justify-content:space-between"><h2 id="vtitle">Vokabeln</h2><div class="row"><button class="btn" id="addw">+ Wort</button><button class="btn" id="clearw">Alle löschen</button></div></div>
     <p class="note" style="margin-top:0">Du kannst jedes Wort direkt ändern. Camille benutzt nur diese Wörter (plus kleine Wörter wie le, et, est).</p>
     <div class="scrollv"><div class="vocab" id="vlist"></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="exp" type="button">Sicherung speichern</button><label class="btn" style="display:inline-flex;align-items:center">Sicherung laden<input type="file" id="imp" accept=".json,application/json" style="display:none"></label></div>
     <details style="margin-top:12px"><summary class="note">Liste als Text einfügen</summary><textarea id="paste" rows="5" placeholder="la maison = das Haus&#10;le chien = der Hund"></textarea><button class="btn" id="pastego" style="margin-top:6px">Übernehmen</button></details>
   </div>
 </section>
@@ -148,7 +149,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 6</p>
+  <p class="note">App-Version: 5. Dez., Nr. 7</p>
 </section>
 </div>
 
@@ -406,6 +407,12 @@ let delArm=0;$('delp').onclick=async()=>{if(profiles.length<2)return;if(Date.now
 $('pvoice').onchange=e=>{LS.set('parle.voice',e.target.value);pickVoice()};
 $('vtest').onclick=()=>{const u=new SpeechSynthesisUtterance('Bonjour ! Je m\'appelle Camille. On parle un peu français ?');u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.cancel();speechSynthesis.speak(u)};
 $('tapmode').checked=LS.get('parle.tapmode',false);$('tapmode').onchange=e=>LS.set('parle.tapmode',e.target.checked);
+$('exp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'parle',saved:new Date().toLocaleString('de-DE'),profiles},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='parle-vokabeln-'+new Date().toLocaleDateString('de-DE').replace(/\./g,'-')+'.json';document.body.append(a);a.click();a.remove();$('exstatus').textContent='Sicherung erstellt. Leg die Datei z. B. in iCloud Drive ab.'};
+$('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.profiles))throw 0;
+  d.profiles.forEach(np=>{const ex=profiles.find(p=>p.id===np.id||p.name===np.name);if(ex){const have=new Set(ex.words.map(w=>w.fr.toLowerCase()));(np.words||[]).forEach(w=>{if(w.fr&&!have.has(String(w.fr).toLowerCase()))ex.words.push({fr:String(w.fr),de:String(w.de||'')})})}else profiles.push({id:String(np.id||uid()),name:String(np.name||'Profil'),level:np.level==='w'?'w':'a',rate:String(np.rate||'0.9'),pause:String(np.pause||'2000'),words:(np.words||[]).map(w=>({fr:String(w.fr||''),de:String(w.de||'')}))})});
+  if(db){for(const p of profiles){const {id,...rest}=p;try{await db.doc('profiles/'+id).set(rest)}catch(x){}}}else LS.set('parle.profiles',profiles);
+  renderAll();$('exstatus').textContent='Sicherung geladen.'}catch(x){$('exstatus').textContent='Diese Datei ist keine Parle-Sicherung.'}e.target.value=''};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 $('apikey').value=LS.get('parle.key','');$('apikey').oninput=e=>LS.set('parle.key',e.target.value.trim());
 
 /* ---------- boot ---------- */
