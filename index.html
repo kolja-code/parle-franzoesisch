@@ -145,7 +145,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <input id="apikey" type="password" placeholder="sk-ant-…">
   </div>
   <p class="note" id="engineinfo"></p>
-  <p class="note">App-Version: 5. Dez., Nr. 4</p>
+  <p class="note">App-Version: 5. Dez., Nr. 5</p>
 </section>
 </div>
 
@@ -270,11 +270,12 @@ function isEcho(t){const w=t.toLowerCase().match(/[a-zà-ÿœ']+/g)||[];if(w.len
 function webRec(){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
   const r=new R();r.lang='fr-FR';r.continuous=true;r.interimResults=true;
-  r.onstart=()=>{S.recOn=true;S.primed=true;S.base=0;S.nres=0;if(S.needTap)tapDone()};
-  r.onresult=e=>{S.nres=e.results.length;
-    if(S.state!=='listen'||Date.now()<S.muteUntil){S.base=e.results.length;return}
-    let all='';for(let i=S.base;i<e.results.length;i++)all+=e.results[i][0].transcript+' ';heard('',all.trim())};
-  r.onend=()=>{S.recOn=false;if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted){setTimeout(()=>{if(recWanted&&!S.recOn)try{r.start()}catch(e){}},150);setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')askTap()},1800)}};
+  r.onstart=()=>{S.recOn=true;S.primed=true;S.baseText='';S.full='';if(S.needTap)tapDone()};
+  r.onresult=e=>{let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript+' ';full=full.replace(/\s+/g,' ').trim();S.full=full;
+    if(S.state!=='listen'||Date.now()<S.muteUntil){S.baseText=full;return}
+    const b=S.baseText||'';let k=0;while(k<b.length&&k<full.length&&b[k]===full[k])k++;
+    heard('',full.slice(k).trim())};
+  r.onend=()=>{S.recOn=false;S.full='';S.baseText='';if(S.partial){S.buf+=' '+S.partial;S.partial=''}if(recWanted){setTimeout(()=>{if(recWanted&&!S.recOn)try{r.start()}catch(e){}},150);setTimeout(()=>{if(recWanted&&!S.recOn&&S.state==='listen')askTap()},1800)}};
   r.onerror=e=>{
     if(e.error==='not-allowed'&&S.primed){if(S.state==='listen')askTap();return}
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){recWanted=false;micWarn(e.error==='service-not-allowed'?'Die Spracherkennung ist aus. iPhone: Einstellungen > Allgemein > Tastatur > „Diktierfunktion“ einschalten, dann neu laden.':'Das Mikrofon wurde blockiert. Erlaube es (iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon) und lade neu.');stopTalk()}};
@@ -283,7 +284,7 @@ function webRec(){
 function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STANDALONE);if(i<0)w.textContent=t;else{const l=document.createElement('a');l.href=STANDALONE;l.textContent=STANDALONE;l.target='_blank';w.append(t.slice(0,i),l,t.slice(i+STANDALONE.length))}w.hidden=!t}
 function listen(){
   S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
-  S.muteUntil=Date.now()+1200;S.base=S.nres||0;
+  S.muteUntil=Date.now()+1200;S.baseText=S.full||'';
   if(rec&&!dict){recWanted=true;if(!S.recOn){try{rec.start()}catch(e){}}
     clearTimeout(S.wd);S.wd=setTimeout(()=>{if(S.state==='listen'&&!S.recOn)askTap()},2000)}
 }
