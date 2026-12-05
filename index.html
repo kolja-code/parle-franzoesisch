@@ -160,7 +160,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 9</p>
+  <p class="note">App-Version: 5. Dez., Nr. 10</p>
 </section>
 </div>
 
@@ -326,7 +326,10 @@ function micWarn(t){const w=$('micwarn');w.textContent='';const i=t.indexOf(STAN
 function listen(){
   S.buf='';S.partial='';setState('listen');$('live').textContent='Du bist dran. Sprich einfach los.';
   S.muteUntil=Date.now()+500;
-  if(useOai()){S.muteUntil=Date.now()+700;V.busy=false;return}
+  if(useOai()){S.muteUntil=Date.now()+700;V.busy=false;V.zero=0;dbg('Dein Zug. '+micState());
+    if(V.ctx&&V.ctx.state!=='running'){try{V.ctx.resume()}catch(e){}}
+    if(!micUsable()){dbg('Mikro neu öffnen');oaiInit(true).then(ok=>{if(!ok)askTap()})}
+    return}
   if(rec&&!dict){recWanted=true;
     if(LS.get('parle.tapmode',false)){askTap();return}
     freshStart('dein Zug');
@@ -335,7 +338,7 @@ function listen(){
 /* fallback: one tap per turn */
 function askTap(){S.needTap=true;dbg('Warte auf Tippen');$('status').textContent='Du bist dran';$('live').textContent='Tippe auf den Kreis oder „Weiter“ und sprich dann.';$('go').textContent='Weiter (sprechen)';$('go').classList.remove('stop')}
 function tapDone(){S.needTap=false;$('go').textContent='Gespräch beenden';$('go').classList.add('stop');$('status').textContent='Ich höre zu …';$('live').textContent='Sprich einfach los.'}
-function tapStart(){recWanted=true;S.muteUntil=Date.now()+200;freshStart('Tippen')}
+function tapStart(){if(useOai()){dbg('Tippen: Mikro neu');tapDone();S.muteUntil=Date.now()+300;V.zero=0;oaiInit(true).then(ok=>{if(!ok)askTap()});return}recWanted=true;S.muteUntil=Date.now()+200;freshStart('Tippen')}
 function pauseEars(){clearTimeout(S.timer);clearTimeout(S.wd);S.needTap=false;if(useOai()||V.mr)oaiPause();else if(rec&&!dict)killRec()}
 
 /* ---------- turn loop ---------- */
@@ -367,14 +370,19 @@ function userSaid(t){
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const useOai=()=>!inClaude&&!!LS.get('parle.oai','')&&!!window.MediaRecorder&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&(IOS||!RCls||LS.get('parle.oaiall',false));
 const V={stream:null,ctx:null,an:null,buf:null,mr:null,chunks:[],loop:0,floor:.01,talk:0,quiet:0,heardSpeech:false,started:0,busy:false};
-async function oaiInit(){
-  if(!V.ctx){const AC=window.AudioContext||window.webkitAudioContext;V.ctx=new AC()}
+function micUsable(){const t=V.stream&&V.stream.getAudioTracks()[0];return !!(t&&t.readyState==='live'&&!t.muted)}
+function micState(){const t=V.stream&&V.stream.getAudioTracks()[0];return 'Audio='+(V.ctx?V.ctx.state:'-')+' Spur='+(t?t.readyState+(t.muted?'/stumm':''):'-')}
+async function oaiInit(force){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!V.ctx||V.ctx.state==='closed'||(force&&V.ctx.state!=='running')){try{V.ctx&&V.ctx.close()}catch(e){}V.ctx=new AC();V.an=null}
   try{V.ctx.resume()}catch(e){}
-  if(V.stream&&V.stream.active)return true;
+  if(!force&&micUsable()&&V.an)return true;
+  if(V.stream){V.stream.getTracks().forEach(t=>t.stop());V.stream=null}
   try{V.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
   catch(e){dbg('Mikro verweigert: '+e.name);micWarn('Das Mikrofon wurde nicht erlaubt. iPhone: „aA“ in der Adressleiste > Website-Einstellungen > Mikrofon > Erlauben, dann neu laden.');return false}
   const src=V.ctx.createMediaStreamSource(V.stream);V.an=V.ctx.createAnalyser();V.an.fftSize=1024;src.connect(V.an);V.buf=new Float32Array(V.an.fftSize);
-  dbg('Mikro offen (Aufnahme-Modus)');clearInterval(V.loop);V.loop=setInterval(vadTick,50);return true;
+  V.stream.getAudioTracks().forEach(t=>{t.onmute=()=>dbg('Mikro stummgeschaltet');t.onunmute=()=>dbg('Mikro wieder da');t.onended=()=>dbg('Mikro beendet')});
+  V.zero=0;dbg('Mikro offen (Aufnahme-Modus) '+micState());clearInterval(V.loop);V.loop=setInterval(vadTick,50);return true;
 }
 function level(){V.an.getFloatTimeDomainData(V.buf);let q=0;for(let i=0;i<V.buf.length;i++)q+=V.buf[i]*V.buf[i];return Math.sqrt(q/V.buf.length)}
 function mrStart(){
@@ -388,6 +396,7 @@ function mrStop(send){const mr=V.mr;V.mr=null;if(!mr||mr.state==='inactive')retu
 function vadTick(){
   if(!V.an)return;const l=level();
   if(S.state!=='listen'||S.needTap||V.busy){V.floor=V.floor*.98+Math.min(l,.05)*.02;return}
+  if(l<1e-6){V.zero+=50;if(V.zero===3000){dbg('Kein Ton vom Mikro. '+micState());mrStop(false);askTap();return}}else V.zero=0;
   if(!V.mr){mrStart();return}
   if(Date.now()<S.muteUntil){V.floor=V.floor*.9+Math.min(l,.05)*.1;return}
   const thr=Math.max(.012,V.floor*3);
