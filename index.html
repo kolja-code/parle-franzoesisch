@@ -169,7 +169,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
 const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const uid=()=>Math.random().toString(36).slice(2,10);
-const DEFAULTS=[{id:'kolja',name:'Kolja',level:'w',rate:'0.9',pause:'2000',words:[]},{id:'sohn',name:'Sohn',level:'a',rate:'0.75',pause:'2000',words:[]}];
+const DEFAULTS=[{id:'kolja',name:'Kolja',level:'w',rate:'0.9',pause:'2000',words:[]},{id:'sohn',name:'Ben',level:'a',rate:'0.75',pause:'2000',words:[]}];
 let profiles=[],cur=null,db=null,sample=null,dict=null,inClaude=!!window.claude;
 const S={state:'off',turns:[],buf:'',partial:'',timer:0,muteUntil:0,used:new Set(),nturn:0,nfix:0,ctl:null};
 
