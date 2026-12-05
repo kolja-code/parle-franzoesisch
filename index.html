@@ -1,4 +1,4 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>body{margin:0}[hidden]{display:none!important}</style><script src="config.js"></script><script src="supabase.js"></script></head><body>
 <title>Parle! Französisch-Trainer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,6 +140,14 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <select id="ppause"><option value="1300">kurz (1,3 s)</option><option value="2000">mittel (2 s)</option><option value="3000">lang (3 s)</option></select>
     <div class="row" style="margin-top:12px"><button class="btn" id="newp">Neues Profil</button><button class="btn" id="delp">Profil löschen</button></div>
   </div>
+  <div class="panel" id="cloudpanel" hidden>
+    <h2>Online-Speicher</h2>
+    <form id="cloudout" onsubmit="return false"><p class="note" style="margin-top:0">Melde dich an, dann sind Vokabeln und API-Schlüssel auf allen Geräten gleich.</p>
+      <input id="cemail" type="email" placeholder="E-Mail" autocomplete="username"><input id="cpw" type="password" placeholder="Passwort" autocomplete="current-password" style="margin-top:6px">
+      <button class="btn pri" id="clogin" style="margin-top:8px">Anmelden</button></form>
+    <div id="cloudin" hidden><p class="note" id="cwho" style="margin-top:0"></p><button class="btn" id="clogout" type="button">Abmelden</button></div>
+    <p class="note" id="cmsg"></p>
+  </div>
   <div class="panel" id="keypanel" hidden>
     <h2>Claude API-Schlüssel</h2>
     <p class="note">Nur nötig, wenn du die App außerhalb von claude.ai öffnest. Der Schlüssel bleibt in diesem Browser gespeichert.</p>
@@ -149,7 +157,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 7</p>
+  <p class="note">App-Version: 5. Dez., Nr. 8</p>
 </section>
 </div>
 
@@ -165,6 +173,15 @@ const S={state:'off',turns:[],buf:'',partial:'',timer:0,muteUntil:0,used:new Set
 /* ---------- storage ---------- */
 async function loadProfiles(){
   if(db){try{const snap=await db.collection('profiles').get();profiles=snap.docs.map(d=>({id:d.id,...d.data()}));}catch(e){profiles=[]}}
+  else if(sbUser){
+    const {data,error}=await sb.from('parle_data').select('id,data');
+    if(error){profiles=LS.get('parle.profiles',[]);cloudMsg('Online-Speicher nicht erreichbar: '+error.message)}
+    else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}
+      const ps=(data||[]).filter(r=>r.id!=='_settings').map(r=>({...r.data,id:r.id,words:Array.isArray(r.data.words)?r.data.words:[]}));
+      const local=LS.get('parle.profiles',[]);
+      if(!ps.length&&local.length){profiles=local;for(const p of profiles)await cloudPut(p);cloudMsg('Deine bisherigen Vokabeln wurden online gespeichert.')}
+      else{profiles=ps;LS.set('parle.profiles',profiles)}}
+  }
   else profiles=LS.get('parle.profiles',[]);
   if(!profiles.length)profiles=DEFAULTS.map(p=>({...p,words:[]}));
   profiles.sort((a,b)=>a.name.localeCompare(b.name));
@@ -173,8 +190,15 @@ async function loadProfiles(){
 let saveT=0;
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
   if(db){try{const {id,...rest}=cur;await db.doc('profiles/'+id).set(rest)}catch(e){$('exstatus').textContent='Speichern fehlgeschlagen: '+(e.code||e.message)}}
-  else LS.set('parle.profiles',profiles);
+  else{LS.set('parle.profiles',profiles);if(sbUser){const e=await cloudPut(cur);$('exstatus').textContent=e?'Online-Speichern fehlgeschlagen: '+e.message:''}}
 },500)}
+/* ---------- online storage (Supabase) ---------- */
+let sb=null,sbUser=null;
+async function cloudPut(p){const {id,...rest}=p;const {error}=await sb.from('parle_data').upsert({user_id:sbUser.id,id,data:rest,updated_at:new Date().toISOString()});return error}
+function cloudMsg(t){$('cmsg').textContent=t}
+function renderCloud(){if(!sb)return;$('cloudpanel').hidden=false;$('cloudout').hidden=!!sbUser;$('cloudin').hidden=!sbUser;$('cwho').textContent=sbUser?'Angemeldet als '+sbUser.email+'. Deine Vokabeln werden online gespeichert.':'';engineInfo()}
+async function cloudInit(){const c=window.PARLE_SUPA;if(inClaude||!c||!c.url||!window.supabase)return;
+  try{sb=window.supabase.createClient(c.url,c.key);const {data}=await sb.auth.getSession();sbUser=data.session?data.session.user:null}catch(e){sb=null;return}renderCloud()}
 
 /* ---------- Claude ---------- */
 function parseJSON(t){try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)try{return JSON.parse(m[1])}catch(e){}
@@ -403,7 +427,7 @@ $('ppause').onchange=e=>{cur.pause=e.target.value;save()};
 $('newp').onclick=()=>{const p={id:uid(),name:'Neues Profil',level:'a',rate:'0.9',pause:'2000',words:[]};profiles.push(p);cur=p;LS.set('parle.cur',p.id);save();resetChat();renderAll();$('pname').focus()};
 let delArm=0;$('delp').onclick=async()=>{if(profiles.length<2)return;if(Date.now()-delArm>3000){delArm=Date.now();$('delp').textContent='Wirklich löschen? Nochmal tippen';return}
   $('delp').textContent='Profil löschen';const gone=cur;profiles=profiles.filter(p=>p!==gone);cur=profiles[0];
-  if(db){try{await db.doc('profiles/'+gone.id).delete()}catch(e){}}else LS.set('parle.profiles',profiles);resetChat();renderAll()};
+  if(db){try{await db.doc('profiles/'+gone.id).delete()}catch(e){}}else{LS.set('parle.profiles',profiles);if(sbUser)await sb.from('parle_data').delete().eq('id',gone.id)}resetChat();renderAll()};
 $('pvoice').onchange=e=>{LS.set('parle.voice',e.target.value);pickVoice()};
 $('vtest').onclick=()=>{const u=new SpeechSynthesisUtterance('Bonjour ! Je m\'appelle Camille. On parle un peu français ?');u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.cancel();speechSynthesis.speak(u)};
 $('tapmode').checked=LS.get('parle.tapmode',false);$('tapmode').onchange=e=>LS.set('parle.tapmode',e.target.checked);
@@ -413,9 +437,17 @@ $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=J
   if(db){for(const p of profiles){const {id,...rest}=p;try{await db.doc('profiles/'+id).set(rest)}catch(x){}}}else LS.set('parle.profiles',profiles);
   renderAll();$('exstatus').textContent='Sicherung geladen.'}catch(x){$('exstatus').textContent='Diese Datei ist keine Parle-Sicherung.'}e.target.value=''};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-$('apikey').value=LS.get('parle.key','');$('apikey').oninput=e=>LS.set('parle.key',e.target.value.trim());
+$('apikey').value=LS.get('parle.key','');let keyT=0;$('apikey').oninput=e=>{const k=e.target.value.trim();LS.set('parle.key',k);clearTimeout(keyT);if(sbUser)keyT=setTimeout(()=>sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:k},updated_at:new Date().toISOString()}),800)};
+$('clogin').onclick=async()=>{cloudMsg('Melde an …');const {data,error}=await sb.auth.signInWithPassword({email:$('cemail').value.trim(),password:$('cpw').value});
+  if(error){cloudMsg(/invalid/i.test(error.message)?'E-Mail oder Passwort stimmt nicht.':'Anmelden fehlgeschlagen: '+error.message);return}
+  sbUser=data.user;$('cpw').value='';cloudMsg('');await loadProfiles();
+  if(LS.get('parle.key','')&&!$('apikey').value)$('apikey').value=LS.get('parle.key','');
+  if(LS.get('parle.key',''))sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:LS.get('parle.key','')},updated_at:new Date().toISOString()});
+  renderAll();renderCloud()};
+$('clogout').onclick=async()=>{await sb.auth.signOut();sbUser=null;cloudMsg('Abgemeldet. Die Vokabeln bleiben auf diesem Gerät gespeichert.');renderCloud();await loadProfiles();renderAll()};
 
 /* ---------- boot ---------- */
+function engineInfo(){$('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db||sbUser?'online (auf allen Geräten gleich)':'nur dieses Gerät')}
 async function boot(){
   if(inClaude){
     [db,sample,dict]=await Promise.all(['db','sample','dictation'].map(n=>window.claude.use(n).catch(()=>null)));
@@ -424,7 +456,7 @@ async function boot(){
   if(!dict){rec=inClaude?null:webRec()}
   if(!sample){$('keypanel').hidden=false}
   if(inClaude)$('exp').hidden=true;
-  $('engineinfo').textContent='Läuft gerade mit: '+(sample?'deinem Claude-Konto':'eigenem API-Schlüssel')+' · Mikrofon: '+(dict?'Claude-Diktat':rec?'Browser-Spracherkennung':'nicht verfügbar')+' · Speicher: '+(db?'in der App (geräteübergreifend)':'nur dieser Browser');
+  await cloudInit();engineInfo();
   await loadProfiles();renderAll();
 }
 cur=DEFAULTS[0];profiles=DEFAULTS;renderAll();
