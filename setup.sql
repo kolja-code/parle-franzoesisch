@@ -12,3 +12,6 @@ create policy "eigene Daten" on public.parle_data
   for all to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
+
+-- Neuere Supabase-Projekte vergeben Tabellenrechte nicht mehr automatisch:
+grant select, insert, update, delete on public.parle_data to authenticated;
