@@ -251,7 +251,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 20</p>
+  <p class="note">App-Version: 6. Dez., Nr. 21</p>
 </section>
 </div>
 
@@ -647,7 +647,7 @@ function scopeWords(f){const ws=cur.words.filter(w=>w.fr&&w.fr.trim());if(!f)ret
 function scopeLabel(f){if(!f)return 'Alle Vokabeln';const [u,v]=f.split('|');return uvLabel(u,v)}
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const deacc=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'');
-const norm=t=>String(t||'').toLowerCase().replace(/[’`´]/g,"'").replace(/[.!?¡¿"«»()]/g,' ').replace(/\s+/g,' ').replace(/\s*'\s*/g,"'").trim();
+const norm=t=>String(t||'').toLowerCase().replace(/[’`´]/g,"'").replace(/[.!?¡¿"«»()…_]/g,' ').replace(/\s+/g,' ').replace(/\s*'\s*/g,"'").trim();
 const ART=/^(le|la|les|l'|un|une|des|du|de la|de l'|der|die|das|ein|eine|einen|sich)\s*/;
 /* vocabulary text → what is spoken / what must be written */
 const noParens=t=>String(t||'').replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'').replace(/\s+/g,' ').trim();
@@ -659,7 +659,7 @@ function slashAlts(word){if(!word.includes('/'))return [word];
   const alts=[base,...parts.slice(1).map(p=>SUF.test(p)?base+p:p)];return [...new Set(alts)].map(x=>pre+x+post)}
 const ABBR={de:[[/\bjdm\.?/g,'jemandem'],[/\bjdn\.?/g,'jemanden'],[/\bjds\.?/g,'jemandes'],[/\bjd\.?/g,'jemand'],[/\betw\.?/g,'etwas'],[/\bz\. ?B\./g,'zum Beispiel']],
   fr:[[/\bqn\b\.?/g,"quelqu'un"],[/\bqc\b\.?/g,'quelque chose'],[/\bqqn\b\.?/g,"quelqu'un"],[/\bqqch\b\.?/g,'quelque chose']]};
-function speakable(t,lang){let x=noParens(t);(ABBR[lang]||[]).forEach(([r,v])=>x=x.replace(r,v));
+function speakable(t,lang){let x=noParens(t).replace(/\s*(\.{2,}|…|_{2,}|\[\s*\])\s*/g,' ').replace(/\s+([?!])/g,'$1').replace(/\.+\s*([?!])/g,'$1').replace(/\s+/g,' ').trim();(ABBR[lang]||[]).forEach(([r,v])=>x=x.replace(r,v));
   x=x.split(/\s+/).map(w=>{const al=slashAlts(w);if(al.length<2)return w;const b=w.split('/')[1]||'';return lang==='de'&&SUF.test(b.replace(/[^\wäöüß]/gi,''))?al[al.length-1]:al.join(lang==='de'?' oder ':', ')}).join(' ');
   return x.replace(/\s*[,;]\s*$/,'').trim()}
 function variants(exp){const full=norm(noParens(exp));const parts=full.split(/\s*[,;]\s*/).filter(Boolean);const more=[full,...parts].flatMap(x=>x.split(' ').reduce((acc,w)=>acc.flatMap(a=>slashAlts(w).map(s=>(a?a+' ':'')+s)),['']));return [...new Set([full,...parts,...more,norm(exp)])]}
