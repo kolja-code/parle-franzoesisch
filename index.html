@@ -251,7 +251,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 22</p>
+  <p class="note">App-Version: 6. Dez., Nr. 23</p>
 </section>
 </div>
 
@@ -709,9 +709,10 @@ Rules:
 - Each sentence contains exactly one gap written as ___ where the learner must write the target word in the CORRECT FORM.
 - To make it harder, vary the form: for nouns sometimes require the plural; for adjectives require masculine, feminine, masculine plural or feminine plural agreement; for verbs require the right conjugated form. Mix these so that about half the items need a form different from the dictionary form.
 - The article stays outside the gap when it gives away gender; keep the gap to the target word itself (for a noun with article, the gap is only the noun).
+- The learner sees ONLY the French sentence: no German, no base form, no hint. So the context of each sentence must make it clear which target word belongs in the gap (only one word from the list should fit), and the grammar (article, agreement, subject) must make the required form clear.
 - Use otherwise only these known words plus very basic function words: ${known}
 - "base" = dictionary form shown to the learner in brackets, "form" = what changes, in German, one of: "maskulin", "feminin", "Plural", "maskulin Plural", "feminin Plural", "Verbform", "Grundform".
-- "answer" = exactly the word that fills the gap; "alt" = other acceptable spellings (or []).
+- "answer" = exactly the word that fills the gap; "alt" = other acceptable answers (other spellings, or another listed word that also fits in the correct form), or [].
 - "de" = German translation of the whole sentence.
 Reply with ONLY a JSON array: [{"sentence":"Mes sœurs sont très ___ .","base":"petit","form":"feminin Plural","answer":"petites","alt":[],"de":"Meine Schwestern sind sehr klein."}]`}],{vision:true});
   if(!Array.isArray(out))throw new Error('Keine Sätze erhalten');
@@ -723,7 +724,7 @@ function trAsk(){
   $('qprog').textContent=T.mode==='learn'?(T.first.size+' von '+T.total+' gelernt'):('Frage '+(T.i+1)+' von '+T.total);
   const P=$('qprompt'),Hh=$('qhint'),G=$('qtag');P.textContent='';Hh.textContent='';G.textContent='';
   if(it.s){P.className='qsent';const [a,b]=it.s.sentence.split('___');const gap=document.createElement('u');gap.textContent=' ';P.append(a,gap,b||'');
-    const tag=document.createElement('span');tag.className='qtag';tag.textContent=(it.s.base||'?')+(it.s.form?' · '+it.s.form:'');G.append(tag);Hh.textContent=it.s.de;$('qin').placeholder='Wort in der richtigen Form';}
+    Hh.textContent='Welche Vokabel aus '+scopeLabel(T.scope)+' passt? Achte auf die richtige Form.';$('qin').placeholder='Wort in der richtigen Form';}
   else{P.className='qword';const w=it.w;const ask=T.dir==='de'?(w.de||'(keine Übersetzung)'):w.fr;P.textContent=ask;
     Hh.textContent=T.dir==='de'?'Wie heißt das auf Französisch?':'Was heißt das auf Deutsch?';$('qin').placeholder=T.dir==='de'?'auf Französisch …':'auf Deutsch …';if(T.dir==='fr')sayFr(w.fr)}
   setTimeout(()=>$('qin').focus(),50);
@@ -735,7 +736,7 @@ $('qform').onsubmit=e=>{e.preventDefault();const it=T.cur;const ans=$('qin').val
 function showFb(p,ans){const it=T.cur;const fb=$('qfb');fb.hidden=false;fb.className='fb '+(p===1?'ok':p>0?'half':'no');fb.textContent='';
   const head=document.createElement('b');head.textContent=p===1?'Richtig! ':p>0?'Fast! Achte auf Akzente oder den Artikel. ':'Leider falsch. ';fb.append(head);
   if(p<1){fb.append('Richtig ist: ');const c=document.createElement('b');c.textContent=it.s?it.s.answer:noParens(expected(it));fb.append(c)}
-  if(it.s&&p<1){fb.append(document.createElement('br'),it.s.sentence.replace('___',it.s.answer))}
+  if(it.s){if(p<1)fb.append(document.createElement('br'),it.s.sentence.replace('___',it.s.answer));const ex=document.createElement('div');ex.className='note';ex.style.marginTop='6px';ex.textContent=(it.s.base?it.s.base+(it.s.form?' · '+it.s.form:'')+' — ':'')+it.s.de;fb.append(ex)}
   $('qform').hidden=true;$('qafter').hidden=false;$('qright').hidden=p===1;$('qnext').focus();}
 $('qright').onclick=()=>{T.pts=1;showFb(1,'')};
 $('qsay').onclick=()=>{const it=T.cur;sayFr(it.s?it.s.sentence.replace('___',it.s.answer):it.w.fr)};
