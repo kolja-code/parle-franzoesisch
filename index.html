@@ -222,6 +222,8 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <select id="prate"><option value="0.75">langsam</option><option value="0.9">mittel</option><option value="1">normal</option></select>
     <div id="voicebox" hidden><label class="f" for="pvoice">Stimme von Camille</label>
     <div class="row"><select id="pvoice" style="flex:1"></select><button class="btn" id="vtest" type="button">Anhören</button></div>
+    <label class="f" for="pvoicede">Deutsche Stimme (für den Trainer)</label>
+    <div class="row"><select id="pvoicede" style="flex:1"></select><button class="btn" id="vtestde" type="button">Anhören</button></div>
     <p class="note">Schönere Stimmen: iPhone-Einstellungen &gt; Bedienungshilfen &gt; Gesprochene Inhalte &gt; Stimmen &gt; Französisch. Lade dort eine Stimme mit „Premium“ oder „Erweitert“ und lade dann diese Seite neu.</p></div>
     <label class="f" for="ppause">Wie lange warten, bis du fertig bist?</label>
     <select id="ppause"><option value="1300">kurz (1,3 s)</option><option value="2000">mittel (2 s)</option><option value="3000">lang (3 s)</option></select>
@@ -247,7 +249,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 16</p>
+  <p class="note">App-Version: 6. Dez., Nr. 17</p>
 </section>
 </div>
 
@@ -371,7 +373,8 @@ function pickVoice(){
   const v=speechSynthesis.getVoices().filter(x=>/^fr/i.test(x.lang));
   const score=x=>(/premium/i.test(x.name)?50:0)+(/enhanced|erweitert|améliorée|natural|neural|online/i.test(x.name)?30:0)+(/google/i.test(x.name)?20:0)+(/^fr[-_]FR/i.test(x.lang)?5:0)-(/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|jacques/i.test(x.name)?40:0);
   v.sort((a,b)=>score(b)-score(a));
-  const dv=speechSynthesis.getVoices().filter(x=>/^de/i.test(x.lang));dv.sort((a,b)=>score(b)-score(a));deVoice=dv.find(x=>/^de[-_]DE/i.test(x.lang))||dv[0]||null;
+  const dv=speechSynthesis.getVoices().filter(x=>/^de/i.test(x.lang));const dscore=x=>score(x)+(/anna/i.test(x.name)?60:0)+(/^de[-_]DE/i.test(x.lang)?5:0);dv.sort((a,b)=>dscore(b)-dscore(a));const wantDe=LS.get('parle.voicede','');deVoice=dv.find(x=>x.name===wantDe)||dv[0]||null;
+  const sd=$('pvoicede');if(sd){sd.textContent='';dv.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name+' ('+x.lang+')';sd.append(o)});if(deVoice)sd.value=deVoice.name;if(!dv.length){const o=document.createElement('option');o.textContent='Keine deutsche Stimme gefunden';sd.append(o)}}
   const want=LS.get('parle.voice','');frVoice=v.find(x=>x.name===want)||v[0]||null;
   const sel=$('pvoice');if(!sel)return;sel.textContent='';
   v.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
@@ -750,7 +753,7 @@ async function lRun(){const tok=++L.run;L.paused=false;$('lpause').textContent='
       $('ltip').textContent=st.t==='hear'?'Hör einfach zu und sprich leise mit.':'Sag das französische Wort laut, bevor es kommt.';
       $('lde').textContent=st.w.de||'';$('lfr').textContent='';$('lcue').textContent='';
       await sayAs(st.w.de,'de');if(tok!==L.run)throw 'stop';
-      if(st.t==='hear'){await lWait(st.fast?500:900,tok);$('lfr').textContent=st.w.fr;await sayAs(st.w.fr,'fr');await lWait(st.fast?900:1400,tok)}
+      if(st.t==='hear'){await lWait(st.fast?1200:1700,tok);$('lfr').textContent=st.w.fr;await sayAs(st.w.fr,'fr');await lWait(st.fast?1400:1900,tok)}
       else{const secs=cur.level==='a'?4:3;for(let c=secs;c>0;c--){$('lcue').textContent='Sag es laut … '+c;await lWait(1000,tok)}
         $('lcue').textContent='';$('lfr').textContent=st.w.fr;await sayAs(st.w.fr,'fr');await lWait(1500,tok)}}
     $('lbar').style.width='100%';lDone()}
@@ -780,6 +783,8 @@ $('newp').onclick=()=>{const p={id:uid(),name:'Neues Profil',level:'a',rate:'0.9
 let delArm=0;$('delp').onclick=async()=>{if(profiles.length<2)return;if(Date.now()-delArm>3000){delArm=Date.now();$('delp').textContent='Wirklich löschen? Nochmal tippen';return}
   $('delp').textContent='Profil löschen';const gone=cur;profiles=profiles.filter(p=>p!==gone);cur=profiles[0];
   if(db){try{await db.doc('profiles/'+gone.id).delete()}catch(e){}}else{LS.set('parle.profiles',profiles);if(sbUser)await sb.from('parle_data').delete().eq('id',gone.id)}resetChat();renderAll()};
+$('pvoicede').onchange=e=>{LS.set('parle.voicede',e.target.value);pickVoice()};
+$('vtestde').onclick=()=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Hallo! Das ist die deutsche Stimme für den Vokabeltrainer.');u.lang='de-DE';if(deVoice)u.voice=deVoice;speechSynthesis.speak(u)}catch(e){}};
 $('pvoice').onchange=e=>{LS.set('parle.voice',e.target.value);pickVoice()};
 $('vtest').onclick=()=>{const u=new SpeechSynthesisUtterance('Bonjour ! Je m\'appelle Camille. On parle un peu français ?');u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.cancel();speechSynthesis.speak(u)};
 $('tapmode').checked=LS.get('parle.tapmode',false);$('tapmode').onchange=e=>LS.set('parle.tapmode',e.target.checked);
