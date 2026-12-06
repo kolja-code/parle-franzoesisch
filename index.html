@@ -244,13 +244,14 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <label class="f" for="oaikey">OpenAI-Schlüssel für die Spracherkennung (iPhone)</label>
     <input id="oaikey" type="password" placeholder="sk-…">
     <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="oaitts" style="width:auto;min-height:0"> Natürliche Stimmen von OpenAI (Camille und Trainer, ca. 1–2 Cent pro Übung)</label>
+    <div id="oaivbox" class="row" style="margin-top:6px"><label class="note">Französisch <select id="oaivfr" style="width:auto;min-height:40px;padding:4px 8px"></select></label><button class="btn" id="oaitfr" type="button">Anhören</button><label class="note">Deutsch <select id="oaivde" style="width:auto;min-height:40px;padding:4px 8px"></select></label><button class="btn" id="oaitde" type="button">Anhören</button></div>
     <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="oaiall" style="width:auto;min-height:0"> Auch am Computer benutzen (sonst nur auf iPhone/iPad)</label>
   </div>
   <p class="note" id="engineinfo"></p>
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 19</p>
+  <p class="note">App-Version: 6. Dez., Nr. 20</p>
 </section>
 </div>
 
@@ -383,6 +384,8 @@ function pickVoice(){
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 
 /* ---------- natural voices via OpenAI (optional) ---------- */
+const OAI_VOICES=['coral','nova','shimmer','sage','alloy','ash','ballad','echo','fable','onyx','verse'];
+const oaiVoice=lang=>LS.get(lang==='de'?'parle.oaivde':'parle.oaivfr',lang==='de'?'sage':'coral');
 const useOaiTts=()=>!inClaude&&!!LS.get('parle.oai','')&&LS.get('parle.oaitts',false);
 const TTS={audio:null,cache:new Map(),done:null,model:'gpt-4o-mini-tts'};
 function ttsEl(){if(!TTS.audio){TTS.audio=new Audio();TTS.audio.preload='auto'}return TTS.audio}
@@ -390,11 +393,12 @@ function ttsUnlock(){if(!useOaiTts())return;const a=ttsEl();
   const n=1600,buf=new ArrayBuffer(44+n*2),d=new DataView(buf);const w=(o,t)=>{for(let i=0;i<t.length;i++)d.setUint8(o+i,t.charCodeAt(i))};
   w(0,'RIFF');d.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,16000,true);d.setUint32(28,32000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*2,true);
   try{a.src=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));a.play().catch(()=>{})}catch(e){}}
-function ttsFetch(text,lang){const key=lang+'|'+text;if(TTS.cache.has(key))return TTS.cache.get(key);const pr=ttsLoad(text,lang);TTS.cache.set(key,pr);pr.catch(()=>TTS.cache.delete(key));
+function ttsFetch(text,lang){const key=lang+'|'+oaiVoice(lang)+'|'+text;if(TTS.cache.has(key))return TTS.cache.get(key);const pr=ttsLoad(text,lang);TTS.cache.set(key,pr);pr.catch(()=>TTS.cache.delete(key));
   if(TTS.cache.size>300){const k=TTS.cache.keys().next().value;TTS.cache.get(k).then(u=>URL.revokeObjectURL(u),()=>{});TTS.cache.delete(k)}return pr}
 async function ttsLoad(text,lang){
-  const body=m=>JSON.stringify({model:m,voice:lang==='de'?'sage':'coral',input:text,response_format:'mp3',
-    instructions:lang==='de'?'Sprich klares, natürliches Hochdeutsch, ruhig und freundlich, wie eine Lehrerin.':'Parle un français de France naturel, articulé et chaleureux, à un rythme calme, comme une professeure qui parle à un élève.'});
+  const inp=/[.!?…]$/.test(text)?text:text+'.';
+  const body=m=>JSON.stringify({model:m,voice:oaiVoice(lang),input:inp,response_format:'mp3',
+    instructions:lang==='de'?'Du bist eine deutsche Muttersprachlerin aus Hannover. Der Text ist Deutsch. Sprich reines Hochdeutsch ohne jeden englischen oder amerikanischen Akzent, deutsche Vokale und Konsonanten, ruhig und deutlich wie eine Lehrerin. Lies einzelne Wörter als deutsche Vokabeln vor.':'Tu es une Française native de Paris. Le texte est en français. Prononce avec un accent parisien standard, sans aucun accent anglais ou américain : voyelles nasales françaises, r français, liaisons correctes, pas de diphtongues. Ton calme et clair, comme une professeure de français. Lis les mots isolés comme des mots de vocabulaire français.'});
   const go=m=>fetch('https://api.openai.com/v1/audio/speech',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+LS.get('parle.oai','')},body:body(m)});
   let r=await go(TTS.model);if((r.status===400||r.status===404)&&TTS.model!=='tts-1'){TTS.model='tts-1';r=await go('tts-1')}
   if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error&&j.error.message||('Fehler '+r.status))}
@@ -825,6 +829,9 @@ $('apikey').value=LS.get('parle.key','');let keyT=0;function pushKeys(){clearTim
 $('apikey').oninput=e=>{LS.set('parle.key',e.target.value.trim());pushKeys()};
 $('oaikey').value=LS.get('parle.oai','');$('oaikey').oninput=e=>{LS.set('parle.oai',e.target.value.trim());pushKeys();engineInfo()};
 $('oaitts').checked=LS.get('parle.oaitts',false);$('oaitts').onchange=e=>{LS.set('parle.oaitts',e.target.checked);pushKeys();if(e.target.checked){ttsUnlock();ttsPlay('Bonjour ! Je suis Camille.','fr').catch(x=>{$('engineinfo').textContent='OpenAI-Stimme: '+x.message})}};
+['fr','de'].forEach(l=>{const sel=$('oaiv'+l);OAI_VOICES.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v[0].toUpperCase()+v.slice(1);sel.append(o)});sel.value=oaiVoice(l);
+  sel.onchange=e=>{LS.set(l==='de'?'parle.oaivde':'parle.oaivfr',e.target.value);$('oait'+l).click()};
+  $('oait'+l).onclick=()=>{ttsUnlock();ttsPlay(l==='de'?'Guten Tag! Das Eichhörnchen, die Brötchen, wir üben Vokabeln.':'Bonjour ! Un croissant, la grenouille, un bon vin blanc.',l).catch(x=>{$('engineinfo').textContent='OpenAI-Stimme: '+x.message})}});
 $('oaiall').checked=LS.get('parle.oaiall',false);$('oaiall').onchange=e=>{LS.set('parle.oaiall',e.target.checked);engineInfo()};
 $('clogin').onclick=async()=>{cloudMsg('Melde an …');const {data,error}=await sb.auth.signInWithPassword({email:$('cemail').value.trim(),password:$('cpw').value});
   if(error){cloudMsg(/invalid/i.test(error.message)?'E-Mail oder Passwort stimmt nicht.':'Anmelden fehlgeschlagen: '+error.message);return}
