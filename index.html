@@ -146,12 +146,26 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <div class="trsetup">
       <label class="focusrow" style="max-width:420px"><span class="note" style="white-space:nowrap">Unité / Volet</span><select id="trscope"></select></label>
       <label class="focusrow" style="max-width:420px"><span class="note" style="white-space:nowrap">Richtung</span><select id="trdir"><option value="de">Deutsch → Französisch</option><option value="fr">Französisch → Deutsch</option></select></label>
+      <label class="focusrow" style="max-width:420px"><span class="note" style="white-space:nowrap">Hören in Blöcken von</span><select id="lblock"><option value="5">5 Wörtern</option><option value="7">7 Wörtern</option><option value="10">10 Wörtern</option></select></label>
       <div class="modes">
-        <button class="mode" id="m-learn" type="button"><b>Abfragen</b><span>Alle Wörter, falsche kommen wieder, bis alles sitzt.</span></button>
-        <button class="mode" id="m-test" type="button"><b>Teste mich</b><span>10 Vokabeln, mit Note.</span></button>
-        <button class="mode" id="m-sent" type="button"><b>Teste mich mit Sätzen</b><span>10 Lückensätze mit masculin, feminin und Plural, mit Note.</span></button>
+        <button class="mode" id="m-listen" type="button"><b>1. Hören</b><span>Erst nur zuhören: Deutsch, kurze Pause, Französisch. In kleinen Blöcken, dann selbst sagen.</span></button>
+        <button class="mode" id="m-learn" type="button"><b>2. Abfragen</b><span>Alle Wörter, falsche kommen wieder, bis alles sitzt.</span></button>
+        <button class="mode" id="m-test" type="button"><b>3. Teste mich</b><span>10 Vokabeln, mit Note.</span></button>
+        <button class="mode" id="m-sent" type="button"><b>4. Teste mich mit Sätzen</b><span>10 Lückensätze mit masculin, feminin und Plural, mit Note.</span></button>
       </div>
       <p class="note" id="trmsg"></p>
+    </div>
+  </div>
+  <div class="panel" id="tr-l" hidden>
+    <div class="qcard">
+      <div class="qbar"><i id="lbar"></i></div>
+      <div class="qprog" id="lphase"></div>
+      <div class="qhint" id="ltip"></div>
+      <div class="qword" id="lde" style="color:var(--mute);font-size:clamp(22px,5vw,30px)"></div>
+      <div class="qword" id="lfr" style="min-height:1.2em"></div>
+      <div class="qhint" id="lcue" style="font-weight:600;color:var(--blue);min-height:1.5em"></div>
+      <div class="row" style="justify-content:center"><button class="btn" id="lpause" type="button">Pause</button><button class="btn" id="lrep" type="button">Block wiederholen</button><button class="btn" id="lskip" type="button">Nächster Schritt</button></div>
+      <button class="btn" id="lstop" type="button">Beenden</button>
     </div>
   </div>
   <div class="panel" id="tr-q" hidden>
@@ -233,7 +247,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 5. Dez., Nr. 14</p>
+  <p class="note">App-Version: 6. Dez., Nr. 15</p>
 </section>
 </div>
 
@@ -331,7 +345,7 @@ function renderProfiles(){
   profiles.forEach(p=>{const b=document.createElement('button');b.className='chip';b.textContent=p.name;b.setAttribute('aria-pressed',p===cur);b.onclick=()=>{if(S.state!=='off')stopTalk();cur=p;LS.set('parle.cur',p.id);resetChat();renderAll()};box.append(b)});
 }
 function renderAll(){renderProfiles();renderVocab();renderSettings();updMeta();if(typeof renderTrainer==='function'&&!$('v-train').hidden)renderTrainer()}
-function tab(name){if(name==='train'){trShow(T.items.length&&!$('tr-q').hidden?'q':'setup');renderTrainer()}['talk','vocab','train','set'].forEach(n=>{$('v-'+n).hidden=n!==name;$('t-'+n).setAttribute('aria-selected',n===name)})}
+function tab(name){if(name!=='train'&&!$('tr-l').hidden){lStop();lShow(false)}if(name==='train'){if($('tr-l').hidden)trShow(T.items.length&&!$('tr-q').hidden?'q':'setup');renderTrainer()}['talk','vocab','train','set'].forEach(n=>{$('v-'+n).hidden=n!==name;$('t-'+n).setAttribute('aria-selected',n===name)})}
 ['talk','vocab','train','set'].forEach(n=>$('t-'+n).onclick=()=>tab(n));
 function setState(s,label){S.state=s;$('orb').dataset.s=s;$('status').textContent=label||{off:'Pause',listen:'Ich höre zu …',think:'Camille überlegt …',speak:'Camille spricht …'}[s];
   const g=$('go');g.textContent=s==='off'?'Gespräch starten':'Gespräch beenden';g.classList.toggle('stop',s!=='off')}
@@ -352,11 +366,12 @@ function markUsed(text){const t=' '+text.toLowerCase().replace(/[^a-zàâçéè�
   focusWords().forEach(w=>{const core=w.fr.toLowerCase().replace(/^(le|la|les|l'|un|une|des)\s*/,'').trim();if(core.length>1&&t.includes(core))S.used.add(w.fr)})}
 
 /* ---------- speech out ---------- */
-let frVoice=null;
+let frVoice=null,deVoice=null;
 function pickVoice(){
   const v=speechSynthesis.getVoices().filter(x=>/^fr/i.test(x.lang));
   const score=x=>(/premium/i.test(x.name)?50:0)+(/enhanced|erweitert|améliorée|natural|neural|online/i.test(x.name)?30:0)+(/google/i.test(x.name)?20:0)+(/^fr[-_]FR/i.test(x.lang)?5:0)-(/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|jacques/i.test(x.name)?40:0);
   v.sort((a,b)=>score(b)-score(a));
+  const dv=speechSynthesis.getVoices().filter(x=>/^de/i.test(x.lang));dv.sort((a,b)=>score(b)-score(a));deVoice=dv.find(x=>/^de[-_]DE/i.test(x.lang))||dv[0]||null;
   const want=LS.get('parle.voice','');frVoice=v.find(x=>x.name===want)||v[0]||null;
   const sel=$('pvoice');if(!sel)return;sel.textContent='';
   v.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
@@ -615,7 +630,7 @@ function judge(ans,exp,lang){const a=norm(ans);if(!a)return 0;const vs=variants(
 function gradeOf(p){return p>=.92?1:p>=.81?2:p>=.67?3:p>=.5?4:p>=.3?5:6}
 const T={mode:'',items:[],i:0,score:0,first:new Set(),wrong:[],cur:null,pts:0,scope:'',dir:'de'};
 function trShow(v){$('tr-setup').hidden=v!=='setup';$('tr-q').hidden=v!=='q';$('tr-res').hidden=v!=='res'}
-function renderTrainer(){fillScope($('trscope'),cur.trScope);$('trdir').value=cur.trDir||'de';$('hname').textContent=cur.name;renderHist()}
+function renderTrainer(){fillScope($('trscope'),cur.trScope);$('lblock').value=cur.lBlock||(cur.level==='a'?'5':'7');$('trdir').value=cur.trDir||'de';$('hname').textContent=cur.name;renderHist()}
 $('trscope').onchange=e=>{cur.trScope=e.target.value;save()};$('trdir').onchange=e=>{cur.trDir=e.target.value;save()};
 function renderHist(){const H=$('hist');H.textContent='';const rs=(cur.results||[]).slice().reverse();
   if(!rs.length){const p=document.createElement('p');p.className='note';p.textContent='Noch keine Tests. Starte oben mit „Teste mich“.';H.append(p);return}
@@ -633,9 +648,9 @@ async function trStart(mode){
   if(mode==='learn')T.items=shuffle(ws).map(w=>({w}));
   if(mode==='test')T.items=shuffle(ws).slice(0,10).map(w=>({w}));
   if(mode==='sent'){
-    $('trmsg').textContent='Camille schreibt deine Sätze … (dauert etwa 10–30 Sekunden)';['m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=true);
+    $('trmsg').textContent='Camille schreibt deine Sätze … (dauert etwa 10–30 Sekunden)';['m-listen','m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=true);
     try{T.items=await makeSentences(shuffle(ws).slice(0,10),ws)}catch(e){$('trmsg').textContent='Das hat nicht geklappt: '+errText(e);T.items=[]}
-    ['m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=false);if(!T.items.length)return;$('trmsg').textContent='';
+    ['m-listen','m-learn','m-test','m-sent'].forEach(id=>$(id).disabled=false);if(!T.items.length)return;$('trmsg').textContent='';
   }
   T.total=T.items.length;trShow('q');trAsk();
 }
@@ -683,7 +698,7 @@ $('qsay').onclick=()=>{const it=T.cur;sayFr(it.s?it.s.sentence.replace('___',it.
 $('qnext').onclick=()=>{const it=T.cur;
   if(T.mode==='learn'){if(T.pts===1){T.first.add(it.w)}else{T.items.push(it);if(!T.wrong.includes(it))T.wrong.push(it)}T.i++;if(T.first.size>=T.total)return trEnd();return trAsk()}
   T.score+=T.pts;if(T.pts<1)T.wrong.push({it,pts:T.pts});T.i++;if(T.i>=T.items.length)return trEnd();trAsk()};
-$('qquit').onclick=()=>{speechSynthesis.cancel();trShow('setup')};
+$('qquit').onclick=()=>{lStop();speechSynthesis.cancel();trShow('setup')};
 function trEnd(){trShow('res');$('qbar').style.width='100%';const R=$('rwrong');R.textContent='';
   $('rlabel').textContent=scopeLabel(T.scope)+' · '+(T.mode==='sent'?'Sätze':T.mode==='test'?'Vokabeltest':'Abfragen');
   if(T.mode==='learn'){$('rgrade').textContent='Geschafft!';$('rgrade').style.fontSize='44px';
@@ -697,7 +712,52 @@ function trEnd(){trShow('res');$('qbar').style.width='100%';const R=$('rwrong');
   cur.results=cur.results||[];cur.results.push({date:new Date().toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}),mode:T.mode==='sent'?'saetze':'vokabeln',scope:T.scope,label:scopeLabel(T.scope),score:T.score,total:T.total,grade:g});
   if(cur.results.length>300)cur.results.splice(0,cur.results.length-300);save();renderHist()}
 $('ragain').onclick=()=>trStart(T.mode);$('rback').onclick=()=>{trShow('setup');renderTrainer()};
-$('m-learn').onclick=()=>trStart('learn');$('m-test').onclick=()=>trStart('test');$('m-sent').onclick=()=>trStart('sent');
+$('m-listen').onclick=()=>lStart();$('m-learn').onclick=()=>trStart('learn');$('m-test').onclick=()=>trStart('test');$('m-sent').onclick=()=>trStart('sent');
+
+
+/* ---------- Hören: learn by ear in blocks ---------- */
+/* Strategy: blocks of 5-10 words. Per block: hear DE→FR twice, then recall (DE, pause to say it aloud, FR).
+   From block 2 on, a mixed review of everything learned so far. At the end all words mixed, then on to writing. */
+const L={run:0,paused:false,plan:[],i:0,words:[]};
+function lShow(on){$('tr-l').hidden=!on;if(on){$('tr-setup').hidden=true;$('tr-q').hidden=true;$('tr-res').hidden=true}}
+function sayAs(text,lang,rate){return new Promise(res=>{if(!('speechSynthesis' in window)||!text){setTimeout(res,600);return}
+  const u=new SpeechSynthesisUtterance(text);u.lang=lang==='de'?'de-DE':'fr-FR';const v=lang==='de'?deVoice:frVoice;if(v)u.voice=v;u.rate=rate||(lang==='fr'?(+cur.rate||.9):1);
+  let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;speechSynthesis.speak(u);setTimeout(fin,4000+text.length*180)})}
+async function lWait(ms,tok){const end=Date.now()+ms;while(Date.now()<end||L.paused){if(tok!==L.run)throw 'stop';await new Promise(r=>setTimeout(r,100))}if(tok!==L.run)throw 'stop'}
+function lPlan(ws,B){const blocks=[];for(let i=0;i<ws.length;i+=B)blocks.push(ws.slice(i,i+B));
+  const plan=[],nb=blocks.length,learned=[];
+  blocks.forEach((b,k)=>{const tag='Block '+(k+1)+' von '+nb;
+    b.forEach(w=>plan.push({t:'hear',w,ph:tag+' · Zuhören (1/2)',blk:k}));
+    b.forEach(w=>plan.push({t:'hear',w,ph:tag+' · Zuhören (2/2)',blk:k,fast:true}));
+    shuffle(b).forEach(w=>plan.push({t:'recall',w,ph:tag+' · Selbst sagen',blk:k}));
+    learned.push(...b);
+    if(k>0)shuffle(learned).slice(0,Math.min(learned.length,12)).forEach(w=>plan.push({t:'recall',w,ph:'Wiederholung: alles bis Block '+(k+1),blk:k}))});
+  if(nb>1)shuffle(ws).forEach(w=>plan.push({t:'recall',w,ph:'Abschluss: alle '+ws.length+' Wörter gemischt',blk:nb}));
+  return plan}
+async function lRun(){const tok=++L.run;L.paused=false;$('lpause').textContent='Pause';
+  try{for(;L.i<L.plan.length;L.i++){const st=L.plan[L.i];$('lbar').style.width=(100*L.i/L.plan.length)+'%';$('lphase').textContent=st.ph;
+      $('ltip').textContent=st.t==='hear'?'Hör einfach zu und sprich leise mit.':'Sag das französische Wort laut, bevor es kommt.';
+      $('lde').textContent=st.w.de||'';$('lfr').textContent='';$('lcue').textContent='';
+      await sayAs(st.w.de,'de');if(tok!==L.run)throw 'stop';
+      if(st.t==='hear'){await lWait(st.fast?500:900,tok);$('lfr').textContent=st.w.fr;await sayAs(st.w.fr,'fr');await lWait(st.fast?900:1400,tok)}
+      else{const secs=cur.level==='a'?4:3;for(let c=secs;c>0;c--){$('lcue').textContent='Sag es laut … '+c;await lWait(1000,tok)}
+        $('lcue').textContent='';$('lfr').textContent=st.w.fr;await sayAs(st.w.fr,'fr');await lWait(1500,tok)}}
+    $('lbar').style.width='100%';lDone()}
+  catch(e){if(e!=='stop')throw e}}
+function lDone(){lShow(false);trShow('res');$('rlabel').textContent=scopeLabel(T.scope)+' · Hören';$('rgrade').style.fontSize='44px';$('rgrade').textContent='Gut zugehört!';
+  $('rscore').textContent=L.words.length+' Wörter gehört. Jetzt kommt das Schreiben dran.';const R=$('rwrong');R.textContent='';
+  const b=document.createElement('button');b.className='big';b.type='button';b.textContent='Weiter mit Schreiben (Abfragen)';b.onclick=()=>trStart('learn');R.append(b);T.mode='listen'}
+function lStart(){T.scope=$('trscope').value;const ws=scopeWords(T.scope).filter(w=>w.de);$('trmsg').textContent='';
+  if(!ws.length){$('trmsg').textContent='In dieser Auswahl gibt es noch keine Vokabeln mit deutscher Übersetzung.';return}
+  const B=+($('lblock').value)||5;cur.lBlock=String(B);save();
+  L.words=ws;L.plan=lPlan(ws,B);L.i=0;lShow(true);
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+  lRun()}
+function lStop(){L.run++;L.paused=false;try{speechSynthesis.cancel()}catch(e){}}
+$('lpause').onclick=()=>{L.paused=!L.paused;$('lpause').textContent=L.paused?'Weiter':'Pause';if(L.paused)try{speechSynthesis.cancel()}catch(e){}};
+$('lskip').onclick=()=>{const ph=L.plan[L.i]&&L.plan[L.i].ph;lStop();while(L.i<L.plan.length&&L.plan[L.i].ph===ph)L.i++;lRun()};
+$('lrep').onclick=()=>{const k=L.plan[L.i]?L.plan[L.i].blk:0;lStop();L.i=L.plan.findIndex(x=>x.blk===k);if(L.i<0)L.i=0;lRun()};
+$('lstop').onclick=()=>{lStop();lShow(false);trShow('setup')};
 
 /* ---------- settings ---------- */
 function renderSettings(){$('pname').value=cur.name;$('plevel').value=cur.level;$('prate').value=cur.rate||'0.9';$('ppause').value=cur.pause||'2000'}
