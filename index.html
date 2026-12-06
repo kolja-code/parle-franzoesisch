@@ -247,7 +247,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 15</p>
+  <p class="note">App-Version: 6. Dez., Nr. 16</p>
 </section>
 </div>
 
@@ -618,7 +618,18 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const deacc=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'');
 const norm=t=>String(t||'').toLowerCase().replace(/[’`´]/g,"'").replace(/[.!?¡¿"«»()]/g,' ').replace(/\s+/g,' ').replace(/\s*'\s*/g,"'").trim();
 const ART=/^(le|la|les|l'|un|une|des|du|de la|de l'|der|die|das|ein|eine|einen|sich)\s*/;
-function variants(exp){const full=norm(exp);const parts=full.split(/\s*[,;/]\s*/).filter(Boolean);return [...new Set([full,...parts])]}
+/* vocabulary text → what is spoken / what must be written */
+const noParens=t=>String(t||'').replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'').replace(/\s+/g,' ').trim();
+const SUF=/^(e|en|er|es|in|innen|n|ne|s|se|x|le|te|ère|euse|rice|ive|nne|lle)$/i;
+/* "dein/e" → ["dein","deine"]; "il/elle" → ["il","elle"] */
+function slashAlts(word){const m=word.match(/^(.*?)([\wàâçéèêëîïôûùüÿœäöüß'-]+)\/([\wàâçéèêëîïôûùüÿœäöüß'-]+)(.*)$/i);if(!m)return [word];
+  const [,pre,a,b,post]=m;const alts=SUF.test(b)?[a,a+b]:[a,b];return alts.flatMap(x=>slashAlts(pre+x+post))}
+const ABBR={de:[[/\bjdm\.?/g,'jemandem'],[/\bjdn\.?/g,'jemanden'],[/\bjds\.?/g,'jemandes'],[/\bjd\.?/g,'jemand'],[/\betw\.?/g,'etwas'],[/\bz\. ?B\./g,'zum Beispiel']],
+  fr:[[/\bqn\b\.?/g,"quelqu'un"],[/\bqc\b\.?/g,'quelque chose'],[/\bqqn\b\.?/g,"quelqu'un"],[/\bqqch\b\.?/g,'quelque chose']]};
+function speakable(t,lang){let x=noParens(t);(ABBR[lang]||[]).forEach(([r,v])=>x=x.replace(r,v));
+  x=x.split(/\s+/).map(w=>{const al=slashAlts(w);if(al.length<2)return w;const b=w.split('/')[1]||'';return lang==='de'&&SUF.test(b.replace(/[^\wäöüß]/gi,''))?al[al.length-1]:al.join(lang==='de'?' oder ':', ')}).join(' ');
+  return x.replace(/\s*[,;]\s*$/,'').trim()}
+function variants(exp){const full=norm(noParens(exp));const parts=full.split(/\s*[,;]\s*/).filter(Boolean);const more=[full,...parts].flatMap(x=>x.split(' ').reduce((acc,w)=>acc.flatMap(a=>slashAlts(w).map(s=>(a?a+' ':'')+s)),['']));return [...new Set([full,...parts,...more,norm(exp)])]}
 /* 1 = right, .5 = only accents/article wrong, 0 = wrong */
 function judge(ans,exp,lang){const a=norm(ans);if(!a)return 0;const vs=variants(exp);
   if(vs.includes(a))return 1;
@@ -640,7 +651,7 @@ function renderHist(){const H=$('hist');H.textContent='';const rs=(cur.results||
     const sc=document.createElement('div');sc.className='note';sc.textContent=fmtPts(r.score)+'/'+r.total;
     const g=document.createElement('div');g.className='g';g.textContent=r.grade;row.append(a,sc,g);H.append(row)})}
 const fmtPts=x=>String(Math.round(x*2)/2).replace('.',',');
-function sayFr(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.speak(u)}catch(e){}}
+function sayFr(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(speakable(t,'fr'));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.speak(u)}catch(e){}}
 async function trStart(mode){
   T.mode=mode;T.scope=$('trscope').value;T.dir=$('trdir').value;T.i=0;T.score=0;T.wrong=[];T.first=new Set();
   const ws=scopeWords(T.scope);$('trmsg').textContent='';
@@ -690,7 +701,7 @@ $('qform').onsubmit=e=>{e.preventDefault();const it=T.cur;const ans=$('qin').val
   T.pts=p;showFb(p,ans)};
 function showFb(p,ans){const it=T.cur;const fb=$('qfb');fb.hidden=false;fb.className='fb '+(p===1?'ok':p>0?'half':'no');fb.textContent='';
   const head=document.createElement('b');head.textContent=p===1?'Richtig! ':p>0?'Fast! Achte auf Akzente oder den Artikel. ':'Leider falsch. ';fb.append(head);
-  if(p<1){fb.append('Richtig ist: ');const c=document.createElement('b');c.textContent=it.s?it.s.answer:expected(it);fb.append(c)}
+  if(p<1){fb.append('Richtig ist: ');const c=document.createElement('b');c.textContent=it.s?it.s.answer:noParens(expected(it));fb.append(c)}
   if(it.s&&p<1){fb.append(document.createElement('br'),it.s.sentence.replace('___',it.s.answer))}
   $('qform').hidden=true;$('qafter').hidden=false;$('qright').hidden=p===1;$('qnext').focus();}
 $('qright').onclick=()=>{T.pts=1;showFb(1,'')};
@@ -720,7 +731,7 @@ $('m-listen').onclick=()=>lStart();$('m-learn').onclick=()=>trStart('learn');$('
    From block 2 on, a mixed review of everything learned so far. At the end all words mixed, then on to writing. */
 const L={run:0,paused:false,plan:[],i:0,words:[]};
 function lShow(on){$('tr-l').hidden=!on;if(on){$('tr-setup').hidden=true;$('tr-q').hidden=true;$('tr-res').hidden=true}}
-function sayAs(text,lang,rate){return new Promise(res=>{if(!('speechSynthesis' in window)||!text){setTimeout(res,600);return}
+function sayAs(text,lang,rate){text=speakable(text,lang);return new Promise(res=>{if(!('speechSynthesis' in window)||!text){setTimeout(res,600);return}
   const u=new SpeechSynthesisUtterance(text);u.lang=lang==='de'?'de-DE':'fr-FR';const v=lang==='de'?deVoice:frVoice;if(v)u.voice=v;u.rate=rate||(lang==='fr'?(+cur.rate||.9):1);
   let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;speechSynthesis.speak(u);setTimeout(fin,4000+text.length*180)})}
 async function lWait(ms,tok){const end=Date.now()+ms;while(Date.now()<end||L.paused){if(tok!==L.run)throw 'stop';await new Promise(r=>setTimeout(r,100))}if(tok!==L.run)throw 'stop'}
