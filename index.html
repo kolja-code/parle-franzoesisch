@@ -77,7 +77,10 @@ input,select,textarea{font:16px Lexend,sans-serif;color:var(--ink);background:va
 .vocab .grp{grid-column:1/-1;font-weight:700;color:var(--blue);margin-top:10px;font-size:15px}
 .vocab input.uv{padding:7px 4px;text-align:center}
 .focusrow{display:flex;gap:8px;align-items:center;width:100%;max-width:340px}
-.focusrow select{min-height:40px;padding:6px 10px;font-size:15px}
+.focusrow select{min-height:40px;padding:6px 10px;font-size:15px;flex:1;min-width:0}
+.focusrow>span{flex-shrink:0}
+.trsetup .focusrow,.talk .focusrow{flex-direction:column;align-items:stretch;gap:4px;max-width:420px}
+.trsetup .focusrow>span,.talk .focusrow>span{font-weight:600}
 .vocab .h{font-size:13px;color:var(--mute);font-weight:600}
 .vocab input{padding:7px 10px;min-height:40px;font-size:15px}
 .x{background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer;min-height:40px}
@@ -127,8 +130,8 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <div class="orb" id="orb" data-s="off"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="status" id="status">Bereit, wenn du es bist</div>
     <div class="live" id="live">Tippe einmal auf Start. Danach einfach sprechen, ganz ohne Taste.</div>
+    <label class="focusrow"><span class="note">Worüber sprechen? Unité / Volet</span><select id="focus"></select></label>
     <button class="big" id="go">Gespräch starten</button>
-    <label class="focusrow"><span class="note" style="white-space:nowrap">Üben mit</span><select id="focus"></select></label>
     <div class="meta"><span>Wörter geübt <b id="m-used">0</b> / <b id="m-total">0</b></span><span>Runden <b id="m-turns">0</b></span><span>Fehler verbessert <b id="m-fix">0</b></span></div>
     <div class="warn" id="micwarn" hidden></div>
   </div>
@@ -251,7 +254,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 23</p>
+  <p class="note">App-Version: 6. Dez., Nr. 24</p>
 </section>
 </div>
 
@@ -324,17 +327,17 @@ function errText(e){const c=e&&e.code;return c==='not_granted'?'Claude wurde fü
 
 /* ---------- conversation prompt ---------- */
 function rules(){
-  const fw=focusWords();const w=fw.map(x=>x.fr+(x.de?' ('+x.de+')':'')).join('; ');
-  const fl=focusLabel();
+  const fw=focusWords();const fl=focusLabel();const fmt=a=>a.map(x=>x.fr+(x.de?' ('+x.de+')':'')).join('; ');
+  const w=fmt(cur.words.filter(x=>x.fr&&x.fr.trim()));const lw=fl?fmt(fw):'';
   const lvl=cur.level==='a'
     ?'Beginner, German school class 6-7, first or second year of French. Present tense only, very short sentences (max 10 words), very slow progression.'
     :'Adult who had 3 years of school French long ago and is rusty. Present tense, passé composé and futur proche are fine; sentences up to 18 words. If the vocabulary list is short you may also use common A2 everyday words.';
   return `You are "Camille", a warm, encouraging French conversation partner in a speaking-practice app. The learner is ${cur.name}, a native German speaker.
 LEVEL: ${lvl}
-${fl?'CURRENT LESSON: '+fl+' (practise these words especially)\n':''}KNOWN VOCABULARY: ${w||'(no list yet: use only the most basic A1 words: greetings, je m\'appelle, j\'aime, family, colours, numbers, animals, food, school, days)'}
+${fl?'CURRENT LESSON: '+fl+'\nLESSON WORDS: '+lw+'\nLESSON FOCUS: The whole conversation stays in the context of this lesson. First work out from the lesson words what the lesson theme is (e.g. family, school, house, hobbies, food, town) and build every situation, question and sentence around that theme. Use 1-2 lesson words in almost every reply and over the conversation try to use all of them. Other known words only as supporting words.\n':''}KNOWN VOCABULARY (everything learned so far): ${w||'(no list yet: use only the most basic A1 words: greetings, je m\'appelle, j\'aime, family, colours, numbers, animals, food, school, days)'}
 RULES:
 - Use ONLY the known vocabulary plus basic function words (articles, pronouns, être/avoir/aller/faire, prepositions, conjunctions, numbers, oui/non, question words).
-- YOU choose the topics: pick an everyday situation the vocabulary supports (school, family, hobbies, food, animals, weekend...). Change topic every 4-5 exchanges.
+- YOU choose the topics: ${fl?'situations that fit the lesson theme; vary the situation within that theme every 4-5 exchanges.':'pick an everyday situation the vocabulary supports (school, family, hobbies, food, animals, weekend...). Change topic every 4-5 exchanges.'}
 - Keep every reply to at most 2 short sentences and ALWAYS end with one easy question the learner can answer with their vocabulary. Make them talk more than you.
 - The learner's text comes from speech recognition: ignore missing accents, punctuation and errors that sound the same.
 - If the learner made a real mistake, give the corrected sentence in "fix" and a short friendly German tip in "tipp" (max 12 words). Only one correction per turn. Otherwise leave both empty.
@@ -700,7 +703,7 @@ async function trStart(mode){
 }
 async function makeSentences(pick,all){
   const lvl=cur.level==='a'?'German school class 7, 1st-2nd year of French: present tense, short simple sentences (max 10 words).':'rusty adult learner, A2: present, passé composé, futur proche; sentences up to 15 words.';
-  const list=pick.map(w=>w.fr+(w.de?' = '+w.de:'')).join('\n');const known=all.map(w=>w.fr).join(', ');
+  const list=pick.map(w=>w.fr+(w.de?' = '+w.de:'')).join('\n');const known=cur.words.filter(w=>w.fr&&w.fr.trim()).map(w=>noParens(w.fr)).join(', ');
   const out=await askClaude('You write French gap-fill (Lückentext) exercises for German learners.',[{role:'user',content:
 `Write exactly ${pick.length} gap-fill sentences, one for each target word below, in this order. Level: ${lvl}
 TARGET WORDS:
@@ -710,7 +713,8 @@ Rules:
 - To make it harder, vary the form: for nouns sometimes require the plural; for adjectives require masculine, feminine, masculine plural or feminine plural agreement; for verbs require the right conjugated form. Mix these so that about half the items need a form different from the dictionary form.
 - The article stays outside the gap when it gives away gender; keep the gap to the target word itself (for a noun with article, the gap is only the noun).
 - The learner sees ONLY the French sentence: no German, no base form, no hint. So the context of each sentence must make it clear which target word belongs in the gap (only one word from the list should fit), and the grammar (article, agreement, subject) must make the required form clear.
-- Use otherwise only these known words plus very basic function words: ${known}
+- STRICT: Apart from the target word, use ONLY words from this list of words the learner has already learned (in any grammatical form), plus articles, subject/object pronouns, possessives, être, avoir, aller, faire, il y a, et, mais, ou, avec, dans, sur, à, de, en, pour, très, ne...pas, oui, non, numbers and question words. Do NOT use any other vocabulary. If a sentence would need another word, rewrite it more simply.
+LEARNED WORDS: ${known}
 - "base" = dictionary form shown to the learner in brackets, "form" = what changes, in German, one of: "maskulin", "feminin", "Plural", "maskulin Plural", "feminin Plural", "Verbform", "Grundform".
 - "answer" = exactly the word that fills the gap; "alt" = other acceptable answers (other spellings, or another listed word that also fits in the correct form), or [].
 - "de" = German translation of the whole sentence.
