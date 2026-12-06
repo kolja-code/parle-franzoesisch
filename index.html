@@ -243,13 +243,14 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
     <input id="apikey" type="password" placeholder="sk-ant-…">
     <label class="f" for="oaikey">OpenAI-Schlüssel für die Spracherkennung (iPhone)</label>
     <input id="oaikey" type="password" placeholder="sk-…">
+    <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="oaitts" style="width:auto;min-height:0"> Natürliche Stimmen von OpenAI (Camille und Trainer, ca. 1–2 Cent pro Übung)</label>
     <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="oaiall" style="width:auto;min-height:0"> Auch am Computer benutzen (sonst nur auf iPhone/iPad)</label>
   </div>
   <p class="note" id="engineinfo"></p>
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 17</p>
+  <p class="note">App-Version: 6. Dez., Nr. 18</p>
 </section>
 </div>
 
@@ -268,7 +269,7 @@ async function loadProfiles(){
   else if(sbUser){
     const {data,error}=await sb.from('parle_data').select('id,data');
     if(error){profiles=LS.get('parle.profiles',[]);cloudMsg('Online-Speicher nicht erreichbar: '+error.message)}
-    else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}if(st&&st.data&&st.data.oai){LS.set('parle.oai',st.data.oai);$('oaikey').value=st.data.oai}
+    else{const st=(data||[]).find(r=>r.id==='_settings');if(st&&st.data&&st.data.key){LS.set('parle.key',st.data.key);$('apikey').value=st.data.key}if(st&&st.data&&st.data.oai){LS.set('parle.oai',st.data.oai);$('oaikey').value=st.data.oai}if(st&&st.data&&typeof st.data.oaitts==='boolean'){LS.set('parle.oaitts',st.data.oaitts);$('oaitts').checked=st.data.oaitts}
       const ps=(data||[]).filter(r=>r.id!=='_settings').map(r=>({...r.data,id:r.id,words:Array.isArray(r.data.words)?r.data.words:[]}));
       /* merge: never drop local profiles or words; make sure the default profiles exist */
       const local=LS.get('parle.profiles',[]);const changed=new Set();
@@ -380,7 +381,30 @@ function pickVoice(){
   v.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
   if(frVoice)sel.value=frVoice.name;$('voicebox').hidden=false;if(!v.length){const o=document.createElement('option');o.textContent='Keine französische Stimme gefunden';sel.append(o)}}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function speak(text){return new Promise(res=>{
+
+/* ---------- natural voices via OpenAI (optional) ---------- */
+const useOaiTts=()=>!inClaude&&!!LS.get('parle.oai','')&&LS.get('parle.oaitts',false);
+const TTS={audio:null,cache:new Map(),done:null,model:'gpt-4o-mini-tts'};
+function ttsEl(){if(!TTS.audio){TTS.audio=new Audio();TTS.audio.preload='auto'}return TTS.audio}
+function ttsUnlock(){if(!useOaiTts())return;const a=ttsEl();
+  const n=1600,buf=new ArrayBuffer(44+n*2),d=new DataView(buf);const w=(o,t)=>{for(let i=0;i<t.length;i++)d.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');d.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,16000,true);d.setUint32(28,32000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*2,true);
+  try{a.src=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));a.play().catch(()=>{})}catch(e){}}
+function ttsFetch(text,lang){const key=lang+'|'+text;if(TTS.cache.has(key))return TTS.cache.get(key);const pr=ttsLoad(text,lang);TTS.cache.set(key,pr);pr.catch(()=>TTS.cache.delete(key));
+  if(TTS.cache.size>300){const k=TTS.cache.keys().next().value;TTS.cache.get(k).then(u=>URL.revokeObjectURL(u),()=>{});TTS.cache.delete(k)}return pr}
+async function ttsLoad(text,lang){
+  const body=m=>JSON.stringify({model:m,voice:lang==='de'?'sage':'coral',input:text,response_format:'mp3',
+    instructions:lang==='de'?'Sprich klares, natürliches Hochdeutsch, ruhig und freundlich, wie eine Lehrerin.':'Parle un français de France naturel, articulé et chaleureux, à un rythme calme, comme une professeure qui parle à un élève.'});
+  const go=m=>fetch('https://api.openai.com/v1/audio/speech',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+LS.get('parle.oai','')},body:body(m)});
+  let r=await go(TTS.model);if((r.status===400||r.status===404)&&TTS.model!=='tts-1'){TTS.model='tts-1';r=await go('tts-1')}
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error&&j.error.message||('Fehler '+r.status))}
+  return URL.createObjectURL(await r.blob())}
+function ttsPlay(text,lang,rate){return ttsFetch(text,lang).then(url=>new Promise(res=>{const a=ttsEl();ttsStop();TTS.done=res;
+  const fin=()=>{if(TTS.done===res){TTS.done=null;res()}};a.onended=fin;a.onerror=fin;a.src=url;a.playbackRate=rate||1;a.play().catch(e=>{dbg('Audio blockiert: '+e.name);fin()});setTimeout(fin,30000)}))}
+function ttsStop(){if(TTS.audio){try{TTS.audio.pause()}catch(e){}}const d=TTS.done;TTS.done=null;if(d)d()}
+function ttsPrefetch(list){if(!useOaiTts())return;list.forEach(([t,l])=>ttsFetch(t,l).catch(()=>{}))}
+function speak(text){if(useOaiTts()&&text)return ttsPlay(text,'fr',(+cur.rate||.9)<.85?.9:1).catch(e=>{dbg('OpenAI-Stimme: '+e.message);return webSpeak(text)});return webSpeak(text)}
+function webSpeak(text){return new Promise(res=>{
   if(!('speechSynthesis' in window)||!text){res();return}
   speechSynthesis.cancel();const parts=text.match(/[^.!?]+[.!?]*/g)||[text];let i=0;
   const next=()=>{if(i>=parts.length||S.state==='off'){res();return}const u=new SpeechSynthesisUtterance(parts[i++].trim());u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;u.onend=next;u.onerror=next;speechSynthesis.speak(u)};
@@ -525,7 +549,7 @@ function oaiPause(){V.busy=false;mrStop(false)}
 function oaiStop(){oaiPause();clearInterval(V.loop);V.loop=0;if(V.stream){V.stream.getTracks().forEach(t=>t.stop());V.stream=null}V.an=null}
 const earsOn=()=>!!(dict||rec||useOai());
 function startTalk(){
-  micWarn('');
+  micWarn('');ttsUnlock();
   if(dict){
     const p=dict.start(dictLang?{language:'fr'}:undefined);
     p.catch(e=>{if(e.code==='unavailable'){micWarn('Französische Spracherkennung ist hier nicht verfügbar. Tippe nochmal auf Start, dann wird die automatische Sprache versucht.');dictLang=false}else if(e.code==='not_granted')micWarn('Mikrofon für diese Seite nicht erlaubt. Du kannst unten tippen.');else if(e.code!=='stopped')micWarn('Mikrofon: '+e.message);stopTalk()});
@@ -541,7 +565,7 @@ function startTalk(){
   else aiTurn();
 }
 let dictLang=true;const STANDALONE='https://kolja-code.github.io/parle-franzoesisch/';
-function stopTalk(){S.hands=false;oaiStop();S.needTap=false;clearTimeout(S.wd);if(rec)killRec();S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
+function stopTalk(){S.hands=false;ttsStop();oaiStop();S.needTap=false;clearTimeout(S.wd);if(rec)killRec();S.ctl&&S.ctl.abort();pauseEars();if(dict&&dict.active())dict.stop().catch(()=>{});if('speechSynthesis' in window)speechSynthesis.cancel();setState('off');$('live').textContent=S.turns.length?'Tippe auf Start, um weiterzumachen.':''}
 $('go').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart();else if(S.state==='off')startTalk();else stopTalk()};
 $('orb').onclick=()=>{if(S.needTap&&S.state==='listen')tapStart()};
 $('typer').onsubmit=e=>{e.preventDefault();const t=$('typed').value.trim();if(!t)return;$('typed').value='';if(S.state==='think'||S.state==='speak')return;clearTimeout(S.timer);S.buf='';userSaid(t)};
@@ -654,7 +678,7 @@ function renderHist(){const H=$('hist');H.textContent='';const rs=(cur.results||
     const sc=document.createElement('div');sc.className='note';sc.textContent=fmtPts(r.score)+'/'+r.total;
     const g=document.createElement('div');g.className='g';g.textContent=r.grade;row.append(a,sc,g);H.append(row)})}
 const fmtPts=x=>String(Math.round(x*2)/2).replace('.',',');
-function sayFr(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(speakable(t,'fr'));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.speak(u)}catch(e){}}
+function sayFr(t){if(useOaiTts()){ttsPlay(speakable(t,'fr'),'fr').catch(()=>{});return}try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(speakable(t,'fr'));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=+cur.rate||.9;speechSynthesis.speak(u)}catch(e){}}
 async function trStart(mode){
   T.mode=mode;T.scope=$('trscope').value;T.dir=$('trdir').value;T.i=0;T.score=0;T.wrong=[];T.first=new Set();
   const ws=scopeWords(T.scope);$('trmsg').textContent='';
@@ -734,7 +758,8 @@ $('m-listen').onclick=()=>lStart();$('m-learn').onclick=()=>trStart('learn');$('
    From block 2 on, a mixed review of everything learned so far. At the end all words mixed, then on to writing. */
 const L={run:0,paused:false,plan:[],i:0,words:[]};
 function lShow(on){$('tr-l').hidden=!on;if(on){$('tr-setup').hidden=true;$('tr-q').hidden=true;$('tr-res').hidden=true}}
-function sayAs(text,lang,rate){text=speakable(text,lang);return new Promise(res=>{if(!('speechSynthesis' in window)||!text){setTimeout(res,600);return}
+function sayAs(text,lang,rate){text=speakable(text,lang);if(useOaiTts()&&text){const r=lang==='fr'&&(+cur.rate||.9)<.85?.9:1;return ttsPlay(text,lang,r).catch(e=>{dbg('OpenAI-Stimme: '+e.message);return webSay(text,lang,rate)})}return webSay(text,lang,rate)}
+function webSay(text,lang,rate){return new Promise(res=>{if(!('speechSynthesis' in window)||!text){setTimeout(res,600);return}
   const u=new SpeechSynthesisUtterance(text);u.lang=lang==='de'?'de-DE':'fr-FR';const v=lang==='de'?deVoice:frVoice;if(v)u.voice=v;u.rate=rate||(lang==='fr'?(+cur.rate||.9):1);
   let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;speechSynthesis.speak(u);setTimeout(fin,4000+text.length*180)})}
 async function lWait(ms,tok){const end=Date.now()+ms;while(Date.now()<end||L.paused){if(tok!==L.run)throw 'stop';await new Promise(r=>setTimeout(r,100))}if(tok!==L.run)throw 'stop'}
@@ -749,7 +774,7 @@ function lPlan(ws,B){const blocks=[];for(let i=0;i<ws.length;i+=B)blocks.push(ws
   if(nb>1)shuffle(ws).forEach(w=>plan.push({t:'recall',w,ph:'Abschluss: alle '+ws.length+' Wörter gemischt',blk:nb}));
   return plan}
 async function lRun(){const tok=++L.run;L.paused=false;$('lpause').textContent='Pause';
-  try{for(;L.i<L.plan.length;L.i++){const st=L.plan[L.i];$('lbar').style.width=(100*L.i/L.plan.length)+'%';$('lphase').textContent=st.ph;
+  try{for(;L.i<L.plan.length;L.i++){const st=L.plan[L.i];const nx=L.plan[L.i+1];if(nx)ttsPrefetch([[speakable(nx.w.de,'de'),'de'],[speakable(nx.w.fr,'fr'),'fr']]);$('lbar').style.width=(100*L.i/L.plan.length)+'%';$('lphase').textContent=st.ph;
       $('ltip').textContent=st.t==='hear'?'Hör einfach zu und sprich leise mit.':'Sag das französische Wort laut, bevor es kommt.';
       $('lde').textContent=st.w.de||'';$('lfr').textContent='';$('lcue').textContent='';
       await sayAs(st.w.de,'de');if(tok!==L.run)throw 'stop';
@@ -764,11 +789,11 @@ function lDone(){lShow(false);trShow('res');$('rlabel').textContent=scopeLabel(T
 function lStart(){T.scope=$('trscope').value;const ws=scopeWords(T.scope).filter(w=>w.de);$('trmsg').textContent='';
   if(!ws.length){$('trmsg').textContent='In dieser Auswahl gibt es noch keine Vokabeln mit deutscher Übersetzung.';return}
   const B=+($('lblock').value)||5;cur.lBlock=String(B);save();
-  L.words=ws;L.plan=lPlan(ws,B);L.i=0;lShow(true);
+  L.words=ws;L.plan=lPlan(ws,B);L.i=0;lShow(true);ttsUnlock();ttsPrefetch(ws.slice(0,B).flatMap(w=>[[speakable(w.de,'de'),'de'],[speakable(w.fr,'fr'),'fr']]));
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
   lRun()}
-function lStop(){L.run++;L.paused=false;try{speechSynthesis.cancel()}catch(e){}}
-$('lpause').onclick=()=>{L.paused=!L.paused;$('lpause').textContent=L.paused?'Weiter':'Pause';if(L.paused)try{speechSynthesis.cancel()}catch(e){}};
+function lStop(){L.run++;L.paused=false;ttsStop();try{speechSynthesis.cancel()}catch(e){}}
+$('lpause').onclick=()=>{L.paused=!L.paused;$('lpause').textContent=L.paused?'Weiter':'Pause';if(L.paused){ttsStop();try{speechSynthesis.cancel()}catch(e){}}else ttsUnlock()};
 $('lskip').onclick=()=>{const ph=L.plan[L.i]&&L.plan[L.i].ph;lStop();while(L.i<L.plan.length&&L.plan[L.i].ph===ph)L.i++;lRun()};
 $('lrep').onclick=()=>{const k=L.plan[L.i]?L.plan[L.i].blk:0;lStop();L.i=L.plan.findIndex(x=>x.blk===k);if(L.i<0)L.i=0;lRun()};
 $('lstop').onclick=()=>{lStop();lShow(false);trShow('setup')};
@@ -794,9 +819,10 @@ $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=J
   if(db){for(const p of profiles){const {id,...rest}=p;try{await db.doc('profiles/'+id).set(rest)}catch(x){}}}else LS.set('parle.profiles',profiles);
   renderAll();$('exstatus').textContent='Sicherung geladen.'}catch(x){$('exstatus').textContent='Diese Datei ist keine Parle-Sicherung.'}e.target.value=''};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-$('apikey').value=LS.get('parle.key','');let keyT=0;function pushKeys(){clearTimeout(keyT);if(sbUser)keyT=setTimeout(()=>sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:LS.get('parle.key',''),oai:LS.get('parle.oai','')},updated_at:new Date().toISOString()}),800)}
+$('apikey').value=LS.get('parle.key','');let keyT=0;function pushKeys(){clearTimeout(keyT);if(sbUser)keyT=setTimeout(()=>sb.from('parle_data').upsert({user_id:sbUser.id,id:'_settings',data:{key:LS.get('parle.key',''),oai:LS.get('parle.oai',''),oaitts:LS.get('parle.oaitts',false)},updated_at:new Date().toISOString()}),800)}
 $('apikey').oninput=e=>{LS.set('parle.key',e.target.value.trim());pushKeys()};
 $('oaikey').value=LS.get('parle.oai','');$('oaikey').oninput=e=>{LS.set('parle.oai',e.target.value.trim());pushKeys();engineInfo()};
+$('oaitts').checked=LS.get('parle.oaitts',false);$('oaitts').onchange=e=>{LS.set('parle.oaitts',e.target.checked);pushKeys();if(e.target.checked){ttsUnlock();ttsPlay('Bonjour ! Je suis Camille.','fr').catch(x=>{$('engineinfo').textContent='OpenAI-Stimme: '+x.message})}};
 $('oaiall').checked=LS.get('parle.oaiall',false);$('oaiall').onchange=e=>{LS.set('parle.oaiall',e.target.checked);engineInfo()};
 $('clogin').onclick=async()=>{cloudMsg('Melde an …');const {data,error}=await sb.auth.signInWithPassword({email:$('cemail').value.trim(),password:$('cpw').value});
   if(error){cloudMsg(/invalid/i.test(error.message)?'E-Mail oder Passwort stimmt nicht.':'Anmelden fehlgeschlagen: '+error.message);return}
