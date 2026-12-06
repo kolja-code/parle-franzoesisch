@@ -250,7 +250,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 18</p>
+  <p class="note">App-Version: 6. Dez., Nr. 19</p>
 </section>
 </div>
 
@@ -649,8 +649,10 @@ const ART=/^(le|la|les|l'|un|une|des|du|de la|de l'|der|die|das|ein|eine|einen|s
 const noParens=t=>String(t||'').replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'').replace(/\s+/g,' ').trim();
 const SUF=/^(e|en|er|es|in|innen|n|ne|s|se|x|le|te|ère|euse|rice|ive|nne|lle)$/i;
 /* "dein/e" → ["dein","deine"]; "il/elle" → ["il","elle"] */
-function slashAlts(word){const m=word.match(/^(.*?)([\wàâçéèêëîïôûùüÿœäöüß'-]+)\/([\wàâçéèêëîïôûùüÿœäöüß'-]+)(.*)$/i);if(!m)return [word];
-  const [,pre,a,b,post]=m;const alts=SUF.test(b)?[a,a+b]:[a,b];return alts.flatMap(x=>slashAlts(pre+x+post))}
+function slashAlts(word){if(!word.includes('/'))return [word];
+  const m=word.match(/^([^\wàâçéèêëîïôûùüÿœäöüß]*)(.*?)([^\wàâçéèêëîïôûùüÿœäöüß']*)$/i);const pre=m[1],core=m[2],post=m[3];
+  const parts=core.split('/').filter(Boolean);if(parts.length<2)return [word];const base=parts[0];
+  const alts=[base,...parts.slice(1).map(p=>SUF.test(p)?base+p:p)];return [...new Set(alts)].map(x=>pre+x+post)}
 const ABBR={de:[[/\bjdm\.?/g,'jemandem'],[/\bjdn\.?/g,'jemanden'],[/\bjds\.?/g,'jemandes'],[/\bjd\.?/g,'jemand'],[/\betw\.?/g,'etwas'],[/\bz\. ?B\./g,'zum Beispiel']],
   fr:[[/\bqn\b\.?/g,"quelqu'un"],[/\bqc\b\.?/g,'quelque chose'],[/\bqqn\b\.?/g,"quelqu'un"],[/\bqqch\b\.?/g,'quelque chose']]};
 function speakable(t,lang){let x=noParens(t);(ABBR[lang]||[]).forEach(([r,v])=>x=x.replace(r,v));
