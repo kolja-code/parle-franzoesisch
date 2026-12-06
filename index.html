@@ -251,7 +251,7 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
   <div class="panel"><h2>Mikrofon</h2>
     <label class="note"><input type="checkbox" id="tapmode" style="width:auto;min-height:0"> Sicherer Modus: vor jeder Antwort einmal auf den Kreis tippen</label>
     <details style="margin-top:10px"><summary class="note">Fehlersuche (Protokoll)</summary><pre id="dbg" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre></details></div>
-  <p class="note">App-Version: 6. Dez., Nr. 21</p>
+  <p class="note">App-Version: 6. Dez., Nr. 22</p>
 </section>
 </div>
 
@@ -660,7 +660,7 @@ function slashAlts(word){if(!word.includes('/'))return [word];
 const ABBR={de:[[/\bjdm\.?/g,'jemandem'],[/\bjdn\.?/g,'jemanden'],[/\bjds\.?/g,'jemandes'],[/\bjd\.?/g,'jemand'],[/\betw\.?/g,'etwas'],[/\bz\. ?B\./g,'zum Beispiel']],
   fr:[[/\bqn\b\.?/g,"quelqu'un"],[/\bqc\b\.?/g,'quelque chose'],[/\bqqn\b\.?/g,"quelqu'un"],[/\bqqch\b\.?/g,'quelque chose']]};
 function speakable(t,lang){let x=noParens(t).replace(/\s*(\.{2,}|…|_{2,}|\[\s*\])\s*/g,' ').replace(/\s+([?!])/g,'$1').replace(/\.+\s*([?!])/g,'$1').replace(/\s+/g,' ').trim();(ABBR[lang]||[]).forEach(([r,v])=>x=x.replace(r,v));
-  x=x.split(/\s+/).map(w=>{const al=slashAlts(w);if(al.length<2)return w;const b=w.split('/')[1]||'';return lang==='de'&&SUF.test(b.replace(/[^\wäöüß]/gi,''))?al[al.length-1]:al.join(lang==='de'?' oder ':', ')}).join(' ');
+  x=x.split(/\s+/).map(w=>{const al=slashAlts(w);if(al.length<2)return w;const b=w.split('/')[1]||'';return SUF.test(b.replace(/[^\wäöüßàâçéèêëîïôûùüÿœ]/gi,''))?al.join(', '):al.join(lang==='de'?' oder ':', ')}).join(' ');
   return x.replace(/\s*[,;]\s*$/,'').trim()}
 function variants(exp){const full=norm(noParens(exp));const parts=full.split(/\s*[,;]\s*/).filter(Boolean);const more=[full,...parts].flatMap(x=>x.split(' ').reduce((acc,w)=>acc.flatMap(a=>slashAlts(w).map(s=>(a?a+' ':'')+s)),['']));return [...new Set([full,...parts,...more,norm(exp)])]}
 /* 1 = right, .5 = only accents/article wrong, 0 = wrong */
